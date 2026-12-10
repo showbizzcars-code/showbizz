@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { authClient, authEnabled } from "@/lib/auth/client";
 import { UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -18,7 +18,6 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();
   const [ready, setReady] = useState(false);
   const [email, setEmail] = useState("");
@@ -34,18 +33,21 @@ function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (loading) return;
     setLoading(true);
 
     try {
       const { error: signInError } = await authClient.signIn.email({
-        email,
+        email: email.trim().toLowerCase(),
         password,
       });
 
       if (signInError) {
         setError(signInError.message || "Invalid email or password.");
       } else {
-        navigate({ to: "/admin" });
+        // A full navigation lets the newly issued session cookie reach server
+        // functions immediately, rather than racing the stale client session.
+        window.location.assign("/admin");
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Sign in failed.");
