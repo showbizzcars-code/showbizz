@@ -37,3 +37,14 @@ export const registerInitialAdmin = createServerFn({ method: "POST" })
     const { createInitialAdmin } = await import("./initial-admin.server");
     return createInitialAdmin(data);
   });
+
+
+/** One-time guarded recovery of administrator access; revokes prior admin sessions. */
+export const recoverAdministratorAccess = createServerFn({ method: "POST" })
+  .validator((input: unknown) => input as InitialAdminRegistration)
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("./isolation.server");
+    assertSameSiteRequest();
+    const { recoverInitialAdmin } = await import("./initial-admin.server");
+    return recoverInitialAdmin(data);
+  });
