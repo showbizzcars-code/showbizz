@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { getSql } from "../db";
 import type {
@@ -128,6 +128,117 @@ export async function createInitialAdmin(
       [userId],
     );
 
+    return { ok: true };
+  });
+}
+
+
+/**
+ * One-time emergency recovery for the client's existing administrator.
+ * Requires the separately configured, 32+ character ADMIN_SETUP_TOKEN.
+ * The token fingerprint is redeemed only once, and no business records,
+ * auth users, or content are deleted.
+ */
+export async function recoverInitialAdmin(
+  input: InitialAdminRegistration,
+): Promise<{ ok: true }> {
+  const setupToken = env("ADMIN_SETUP_TOKEN");
+  if (!setupToken || setupToken.length < 32) {
+    throw new Error("Administrator recovery is not configured. Contact the deployment owner.");
+  }
+  if (env("VITE_AUTH_ENABLED") === "false") {
+    throw new Error("Authentication is disabled.");
+  }
+  if (!secureTokenMatch(
+    typeof input?.setupToken === "string" ? input.setupToken : "",
+    setupToken,
+  )) {
+    throw new Error("Invalid administrator recovery token.");
+  }
+
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+  const password = typeof input?.password === "string" ? input.password : "";
+  if (name.length < 2 || name.length > 100) throw new Error("Name must be 2–100 characters.");
+  if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    throw new Error("Enter a valid administrator email.");
+  }
+  if (password.length < 12 || password.length > 128) {
+    throw new Error("Choose a password of 12–128 characters.");
+  }
+
+  const passwordHash = await hashPassword(password);
+  const recoveryId = "showbizz-admin-recovery-" + createHash("sha256").update(setupToken).digest("hex");
+  const sql = await getSql();
+  return sql.transaction(async (tx) => {
+    await tx.query("select pg_advisory_xact_lock($1, $2)", [184731, 269115]);
+
+    const admins = await tx.query<{ user_id: string }>(
+      "select user_id from staff_member where role = 'admin' for update",
+    );
+    if (!admins.length) {
+      throw new Error("No existing administrator found. Use first-time registration instead.");
+    }
+    const redeemed = await tx.query<{ id: string }>(
+      'select id from "verification" where identifier = $1 limit 1',
+      [recoveryId],
+    );
+    if (redeemed.length) {
+      throw new Error("This recovery token has already been used. Ask the deployment owner to rotate ADMIN_SETUP_TOKEN.");
+    }
+
+    const existingUsers = await tx.query<{ id: string }>(
+      'select id from "user" where lower(email) = lower($1) limit 1',
+      [email],
+    );
+    const userId = existingUsers[0]?.id ?? randomUUID();
+    if (!existingUsers.length) {
+      await tx.query(
+        'insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") values ($1, $2, $3, false, now(), now())',
+        [userId, name, email],
+      );
+    } else {
+      await tx.query(
+        'update "user" set name = $1, "updatedAt" = now() where id = $2',
+        [name, userId],
+      );
+    }
+
+    const credentials = await tx.query<{ id: string }>(
+      `select id from "account" where "userId" = $1 and "providerId" = 'credential' limit 1`,
+      [userId],
+    );
+    if (credentials.length) {
+      await tx.query(
+        'update "account" set "password" = $1, "updatedAt" = now() where id = $2',
+        [passwordHash, credentials[0].id],
+      );
+    } else {
+      await tx.query(
+        `insert into "account" (id, "accountId", "providerId", "userId", "password", "createdAt", "updatedAt") values ($1, $2, 'credential', $3, $4, now(), now())`,
+        [randomUUID(), email, userId, passwordHash],
+      );
+    }
+
+    // Revoke the former admins' staff permissions and sessions only.
+    // The linked user accounts and all business records remain intact.
+    const formerAdminIds = admins.map((admin) => admin.user_id);
+    await tx.query('delete from "session" where "userId" = any($1::text[])', [
+      Array.from(new Set([...formerAdminIds, userId])),
+    ]);
+    await tx.query("delete from staff_member where role = 'admin'");
+    await tx.query(
+      `insert into staff_member (user_id, role, granted_by, created_at)
+       values ($1, 'admin', null, now())
+       on conflict (user_id) do update set role = 'admin', granted_by = null`,
+      [userId],
+    );
+
+    // Consume the server-side token once; repeating this recovery requires rotation.
+    await tx.query(
+      'insert into "verification" (id, identifier, value, "expiresAt", "createdAt", "updatedAt") values ($1, $2, $3, $4, now(), now())',
+      [randomUUID(), recoveryId, "redeemed", new Date("2100-01-01T00:00:00Z")],
+    );
     return { ok: true };
   });
 }
