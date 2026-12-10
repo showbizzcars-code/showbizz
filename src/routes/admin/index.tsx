@@ -41,15 +41,37 @@ async function prepareAdminVehicleImage(file: File): Promise<PreparedAdminVehicl
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     throw new Error("Please select JPEG, PNG, or WebP vehicle photos.");
   }
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const context = canvas.getContext("2d");
-  if (!context) { bitmap.close(); throw new Error("Could not process " + file.name + "."); }
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  const objectUrl = URL.createObjectURL(file);
+  let bitmap: ImageBitmap | null = null;
+  let fallbackImage: HTMLImageElement | null = null;
+  try {
+    if (typeof createImageBitmap === "function") {
+      try { bitmap = await createImageBitmap(file); } catch { /* Use browser image decoding fallback. */ }
+    }
+    if (!bitmap) {
+      fallbackImage = new Image();
+      const image = fallbackImage;
+      image.src = objectUrl;
+      await new Promise<void>((resolve, reject) => {
+        if (image.complete && image.naturalWidth > 0) { resolve(); return; }
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error("Could not decode " + file.name + ". Please use JPG, PNG or WebP."));
+      });
+    }
+    const width = bitmap?.width ?? fallbackImage?.naturalWidth ?? 0;
+    const height = bitmap?.height ?? fallbackImage?.naturalHeight ?? 0;
+    if (!width || !height) throw new Error("The image has invalid dimensions.");
+    const scale = Math.min(1, 2000 / Math.max(width, height));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Image processing is unavailable in this browser.");
+    context.drawImage(bitmap ?? fallbackImage!, 0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap?.close();
+    URL.revokeObjectURL(objectUrl);
+  }
   let blob: Blob | null = null;
   for (const quality of [0.84, 0.76, 0.68, 0.58, 0.48]) {
     blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
@@ -225,10 +247,13 @@ function VehiclesTab() {
     form.forEach((value, key) => (data[key] = value));
 
     try {
-      await adminSaveVehicle({ data });
-      setMsg("Vehicle saved successfully!");
-      setEditingId(null);
-      loadVehicles();
+      const saved = await adminSaveVehicle({ data });
+      const savedId = String(saved.id);
+      const refreshed = await adminGetVehicle({ data: savedId });
+      setSelectedVehicle(refreshed);
+      setEditingId(savedId);
+      setMsg("Vehicle saved. You can now upload vehicle photos below.");
+      void loadVehicles();
     } catch (err: any) {
       setMsg(err.message || "Failed to save vehicle.");
     } finally {
@@ -277,32 +302,42 @@ function VehiclesTab() {
     input.value = "";
     const vehicleId = selectedVehicle?.vehicle?.id;
     const vehicleTitle = selectedVehicle?.vehicle?.title ?? "";
-    if (!files.length || !vehicleId) return;
+    if (!files.length) return;
+    if (!vehicleId) {
+      setMsg("Save the vehicle before uploading photos.");
+      return;
+    }
 
     let completed = 0;
+    const failures: string[] = [];
     setMsg(null);
     try {
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index];
         const position = index + 1;
-        setImageUploadStatus("Preparing image " + position + " of " + files.length + "…");
-        const image = await prepareAdminVehicleImage(file);
-        setImageUploadStatus("Uploading image " + position + " of " + files.length + "…");
-        await adminUploadVehicleImage({
-          data: {
-            vehicleId,
-            fileName: image.fileName,
-            contentType: image.contentType,
-            base64Data: image.base64Data,
-            alt: vehicleTitle || file.name,
-          },
-        });
-        completed += 1;
+        try {
+          setImageUploadStatus("Preparing image " + position + " of " + files.length + "…");
+          const image = await prepareAdminVehicleImage(file);
+          setImageUploadStatus("Uploading image " + position + " of " + files.length + "…");
+          const result = await adminUploadVehicleImage({
+            data: {
+              vehicleId,
+              fileName: image.fileName,
+              contentType: image.contentType,
+              base64Data: image.base64Data,
+              alt: vehicleTitle || file.name,
+            },
+          });
+          if (!result?.ok) throw new Error("The server did not confirm the upload.");
+          completed += 1;
+        } catch (err) {
+          failures.push(file.name + ": " + (err instanceof Error ? err.message : "Unknown upload error."));
+        }
       }
-      setMsg("Uploaded " + completed + " vehicle image" + (completed === 1 ? "" : "s") + ".");
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : "Unknown upload error.";
-      setMsg(completed ? "Uploaded " + completed + " of " + files.length + " selected images. " + detail : detail);
+      setMsg([
+        completed ? "Uploaded " + completed + " of " + files.length + " photos." : "No photos were uploaded.",
+        ...failures,
+      ].join(" "));
     } finally {
       setImageUploadStatus(null);
       try {
@@ -425,6 +460,7 @@ function VehiclesTab() {
             </div>
             <div>
               <label className="block text-xs uppercase text-muted font-medium mb-1">Upload Images</label>
+              <p className="mb-2 text-xs text-muted">Add JPG, PNG or WebP photos. Each photo is resized before upload; failed photos are reported individually.</p>
               <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} disabled={Boolean(imageUploadStatus)} className="text-sm disabled:opacity-60" />
               {imageUploadStatus ? <p role="status" className="mt-2 text-xs text-muted">{imageUploadStatus}</p> : null}
             </div>
