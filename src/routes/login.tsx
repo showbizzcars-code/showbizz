@@ -6,6 +6,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import {
   getInitialAdminSetupStatus,
   registerInitialAdmin,
+  recoverAdministratorAccess,
   type InitialAdminSetupStatus,
 } from "@/lib/auth/initial-admin";
 import { SiteShell } from "@/components/site/shell";
@@ -37,6 +38,7 @@ function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [recoverMode, setRecoverMode] = useState(false);
 
   useEffect(() => {
     getInitialAdminSetupStatus()
@@ -82,12 +84,12 @@ function LoginPage() {
     setLoading(true);
 
     try {
-      await registerInitialAdmin({
+      await registerInitialAdmin({ data: {
         name: adminName,
         email,
         password: adminPassword,
         setupToken,
-      });
+      } });
 
       setSetupStatus((current) =>
         current
@@ -115,6 +117,30 @@ function LoginPage() {
     }
   };
 
+  const handleAdministratorRecovery = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setSuccess(null);
+    setLoading(true);
+    try {
+      await recoverAdministratorAccess({ data: {
+        name: adminName,
+        email,
+        password: adminPassword,
+        setupToken,
+      } });
+      setRecoverMode(false);
+      setPassword("");
+      setAdminPassword("");
+      setSetupToken("");
+      setSuccess("Administrator access reset successfully. Sign in with the new credentials. All business records were preserved.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not reset administrator access.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <SiteShell>
       <section className="mx-auto max-w-md px-5 py-16">
@@ -122,10 +148,12 @@ function LoginPage() {
           SHOWBIZZ CARS / ADMIN
         </p>
         <h1 className="mt-3 font-display text-4xl">
-          {setupStatus?.available ? "Create administrator account" : "Staff sign-in"}
+          {recoverMode ? "Reset administrator access" : setupStatus?.available ? "Create administrator account" : "Staff sign-in"}
         </h1>
         <p className="mt-4 text-sm text-muted">
-          {setupStatus?.available
+          {recoverMode
+            ? "Create fresh administrator credentials without deleting vehicles, enquiries or other business records."
+            : setupStatus?.available
             ? "Set up the first administrator account. This option automatically closes once the account is created."
             : "Sign in with your authorized staff credentials to access the management desk."}
         </p>
@@ -186,7 +214,33 @@ function LoginPage() {
                 </div>
               ) : null}
 
-              {setupStatus?.available ? (
+              {recoverMode && setupStatus?.hasAdmin ? (
+                <form onSubmit={handleAdministratorRecovery} className="space-y-4">
+                  <p className="text-xs leading-5 text-muted">
+                    Authorized recovery only. The previous administrator access and sessions will be revoked when this reset succeeds. Vehicle listings, enquiries, photos and published content are preserved.
+                  </p>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-muted">
+                    New administrator name
+                    <input className="mt-1 w-full rounded-control border border-line bg-bg px-3 py-2 text-sm text-ink" autoComplete="name" required minLength={2} maxLength={100} value={adminName} onChange={(e) => setAdminName(e.target.value)} />
+                  </label>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-muted">
+                    Administrator email
+                    <input className="mt-1 w-full rounded-control border border-line bg-bg px-3 py-2 text-sm text-ink" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                  </label>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-muted">
+                    New password
+                    <input className="mt-1 w-full rounded-control border border-line bg-bg px-3 py-2 text-sm text-ink" type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} />
+                  </label>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-muted">
+                    Authorized recovery token
+                    <input className="mt-1 w-full rounded-control border border-line bg-bg px-3 py-2 text-sm text-ink" type="password" autoComplete="off" required value={setupToken} onChange={(e) => setSetupToken(e.target.value)} />
+                  </label>
+                  <button type="submit" disabled={loading} className="inline-flex h-11 w-full items-center justify-center rounded-control bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50">
+                    {loading ? "Resetting administrator..." : "Reset admin and create new login"}
+                  </button>
+                  <button type="button" className="block text-sm underline" onClick={() => { setRecoverMode(false); setError(null); }}>Back to sign-in</button>
+                </form>
+              ) : setupStatus?.available ? (
                 <form onSubmit={handleInitialAdminRegistration} className="space-y-4">
                   <div>
                     <label htmlFor="admin-name" className="mb-1 block text-xs font-medium uppercase tracking-wider text-muted">
@@ -325,6 +379,15 @@ function LoginPage() {
                       {loading ? "Signing in..." : "Sign in"}
                     </button>
                   </form>
+                  {setupStatus?.hasAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => { setRecoverMode(true); setError(null); setSuccess(null); }}
+                      className="mt-5 text-sm font-semibold text-accent underline underline-offset-4"
+                    >
+                      Reset administrator access
+                    </button>
+                  ) : null}
                 </>
               )}
             </>
