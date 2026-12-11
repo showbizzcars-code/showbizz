@@ -22,7 +22,7 @@ import {
   PUBLIC_VEHICLE_BY_SLUG_SQL,
   PUBLIC_VEHICLE_LIST_SQL,
 } from "./sql.ts";
-import { imagePublicBaseUrl } from "./server-env.server.ts";
+import { publicImageUrl } from "./server-env.server.ts";
 import { parseEnquiry, parseSlug } from "./validate.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -174,16 +174,14 @@ test("sitemap and robots stay crawlable and credential-free", () => {
   assert.equal(metaDescription("", "fallback"), "fallback");
 });
 
-test("image base URL rejects credentials and non-https values", () => {
-  const previous = process.env.IMAGE_PUBLIC_BASE_URL;
-  process.env.IMAGE_PUBLIC_BASE_URL = "https://user:secret@cdn.example/photos/";
-  assert.equal(imagePublicBaseUrl(), null);
-  process.env.IMAGE_PUBLIC_BASE_URL = "http://cdn.example/photos";
-  assert.equal(imagePublicBaseUrl(), null);
-  process.env.IMAGE_PUBLIC_BASE_URL = "https://cdn.example/photos/";
-  assert.equal(imagePublicBaseUrl(), "https://cdn.example/photos");
-  if (previous === undefined) delete process.env.IMAGE_PUBLIC_BASE_URL;
-  else process.env.IMAGE_PUBLIC_BASE_URL = previous;
+test("publicImageUrl accepts https Blob URLs and rejects credentials, http, and relative keys", () => {
+  assert.equal(publicImageUrl("https://user:secret@cdn.example/photos/a.jpg"), null);
+  assert.equal(publicImageUrl("http://cdn.example/photos/a.jpg"), null);
+  assert.equal(publicImageUrl("vehicles/legacy-key.jpg"), null);
+  assert.equal(
+    publicImageUrl("https://store.public.blob.vercel-storage.com/vehicles/123.jpg"),
+    "https://store.public.blob.vercel-storage.com/vehicles/123.jpg",
+  );
 });
 
 test("logs drop contact fields", () => {

@@ -4,7 +4,7 @@
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-sans: "Outfit", "Segoe UI", sans-serif;
 
-  /* A flat graphite and silver palette to match the Showbizz Cars logo and dashboard. */
+  /* Exact Showbizz Cars graphite and silver palette */
   --color-bg: #101214;
   --color-surface: #1c2024;
   --color-ink: #f1f3f5;
@@ -23,6 +23,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background: var(--color-bg);
+    scroll-behavior: smooth;
   }
 
   body {
@@ -31,7 +32,8 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 1rem;
-    line-height: 1.5;
+    line-height: 1.55;
+    overflow-x: clip;
   }
 
   h1,
@@ -74,6 +76,82 @@
   border: 0;
 }
 
+@keyframes showbizz-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes showbizz-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.motion-enter {
+  animation: showbizz-fade-up 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.motion-enter-delay-1 {
+  animation: showbizz-fade-up 560ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+}
+
+.motion-enter-delay-2 {
+  animation: showbizz-fade-up 600ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
+.motion-fade {
+  animation: showbizz-fade-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.reveal-block {
+  transition:
+    opacity 540ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 540ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-hidden {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.lux-nav-link {
+  position: relative;
+}
+
+.lux-nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.45rem;
+  height: 1px;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lux-nav-link:hover::after,
+.lux-nav-link:focus-visible::after,
+.lux-nav-link[data-active="true"]::after {
+  transform: scaleX(1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -82,5 +160,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .reveal-hidden {
+    opacity: 1;
+    transform: none;
   }
 }

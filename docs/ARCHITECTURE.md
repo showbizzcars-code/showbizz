@@ -1,6 +1,6 @@
 # Showbizz Cars — architecture
 
-Status of this document: Complete implementation. The website includes public server-rendered pages, a secure self-hosted email/password authentication system using Better Auth, fine-grained staff role permissions (`can(role, action)`), a full Admin CMS CRUD control panel, transactional database operations with vehicle row locking, an S3-compatible SigV4 image storage adapter with magic-byte file validation, and a durable orphan cleanup queue (`pending_storage_cleanup`).
+Status of this document: Complete implementation. The website includes public server-rendered pages, a secure self-hosted email/password authentication system using Better Auth, fine-grained staff role permissions (`can(role, action)`), a full Admin CMS CRUD control panel, transactional database operations with vehicle row locking, a Vercel Blob image storage adapter with magic-byte file validation, and a durable orphan cleanup queue (`pending_storage_cleanup`).
 
 Nothing below invents an address, phone number, fleet, price, or booking rule. Those stay empty in configuration and CMS until the business populates them.
 
@@ -14,7 +14,7 @@ Nothing below invents an address, phone number, fleet, price, or booking rule. T
 | Database | Postgres via `@/lib/db` | Neon when `DATABASE_URL` is injected on deploy. Embedded PGLite when it is not, so the preview can boot. Same SQL. |
 | Auth | Better Auth at `/api/auth/*` | Self-hosted email/password authentication. Public registration is disabled (`disableSignUp: true`); staff accounts are provisioned via CLI (`scripts/provision-staff.ts`). |
 | Staff rights | `staff_member` table | Session user id and fine-grained permissions (`can(role, action)`) are verified on the server for all admin mutations and reads. |
-| Images | Metadata in Postgres, bytes in S3 object storage | SigV4-signed S3 storage adapter supporting AWS S3, Cloudflare R2, MinIO. Fails fast in production if unconfigured. |
+| Images | Metadata in Postgres, bytes in Vercel Blob | `@vercel/blob` storage adapter (`BLOB_READ_WRITE_TOKEN`). Fails fast in production if unconfigured. |
 | Hosting | Hostinger Node.js Web App (eligible Business/Cloud plan) or a Node.js VPS | Nitro `node-server` output in `.output/`; requires a Node runtime, not static-only hosting. Secrets stay in server environment variables. |
 
 Payments and live inventory sync are out of scope.
@@ -76,7 +76,7 @@ Staff:
 | Neon Postgres | `DATABASE_URL`, injected, server-only | Free: 1 GB/project, 100 CU-hours/project/month, scale-to-zero, 6-hour restore. Compute suspension or failed writes follow if those caps are hit. Launch is usage-priced. |
 | Better Auth | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Self-hosted email/password authentication. Public registration is disabled (`disableSignUp: true`). Initial staff account is provisioned via CLI (`scripts/provision-staff.ts`). |
 | WhatsApp | none until `site_setting.whatsapp_e164` is saved | Click-to-chat only (`wa.me`). No WhatsApp Business API, so no message delivery guarantee. |
-| S3 Object Storage | `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `IMAGE_PUBLIC_BASE_URL` | AWS SigV4-signed storage adapter in `src/lib/showbizz/storage.server.ts` supporting AWS S3, Cloudflare R2, MinIO. Fails fast in production if unconfigured. Failed image deletions queue orphaned keys in `pending_storage_cleanup` for retry via `npm run db:cleanup-storage`. |
+| Vercel Blob | `BLOB_READ_WRITE_TOKEN` | `@vercel/blob` storage adapter in `src/lib/showbizz/storage.server.ts`. Fails fast in production if unconfigured. Failed image deletions queue orphaned keys in `pending_storage_cleanup` for retry via `npm run db:cleanup-storage`. |
 | Transactional email | not chosen | Not connected. Enquiries stay in the database only. |
 | Google Search Console / Ads | none in the app | Console is free. Ads would be an external campaign to these URLs. No ad pixel is installed. |
 
@@ -88,16 +88,16 @@ Do not create a `.env` file in this project. Preview sign-in and the embedded da
 - **Self-Hosted Authentication:** Better Auth with email/password authentication (`src/lib/auth/email-password.ts`). Public registration disabled (`disableSignUp: true`). Staff provisioning CLI tool (`scripts/provision-staff.ts`) with interactive masked password input.
 - **Admin CMS Panel:** Full management screens (`src/routes/admin/index.tsx`) and transactional server actions (`src/lib/showbizz/admin.ts`) for vehicles, image upload/reordering/deletion, enquiries, blog posts, FAQs, testimonials, and site settings.
 - **Role Permissions:** `can(role, action)` and `requirePermission` enforced on every admin action and query server-side.
-- **Durable Image Storage & Cleanup Queue:** S3-compatible SigV4 object storage adapter (`src/lib/showbizz/storage.server.ts`) with magic-byte file validation (JPEG, PNG, WebP) and 5MB limit. Failed storage deletions record orphaned keys in `pending_storage_cleanup` table, retried via CLI (`npm run db:cleanup-storage`).
+- **Durable Image Storage & Cleanup Queue:** Vercel Blob storage adapter (`src/lib/showbizz/storage.server.ts`) with magic-byte file validation (JPEG, PNG, WebP) and 5MB limit. Failed storage deletions record orphaned keys in `pending_storage_cleanup` table, retried via CLI (`npm run db:cleanup-storage`).
 - **Transactional Consistency & Row Locking:** Concurrent vehicle mutations acquire `SELECT ... FOR UPDATE` row locks in Postgres transactions. Image reordering verifies exact image-set matching before committing.
 - **Public Website & Search Foundations:** Responsive pages, search/filtering, availability statuses, prefilled WhatsApp links, SEO metadata, sitemap.xml, robots.txt, and JSON-LD schema.
 
 ### Awaiting Live Deployment Verification
 These items require real host environment credentials and access during client deployment:
-1. **Production PostgreSQL Database:** Setting `DATABASE_URL` on Hostinger and applying schema migrations via `npm run db:migrate`.
+1. **Production PostgreSQL Database:** Setting `DATABASE_URL` and applying schema migrations via `npm run db:migrate`.
 2. **First Staff Account Provisioning:** Running `node --experimental-strip-types scripts/provision-staff.ts --email=admin@example.com --role=admin` against the live production database.
-3. **Live S3 Storage Credentials:** Provisioning an S3/R2 bucket and populating `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `IMAGE_PUBLIC_BASE_URL`.
-4. **Custom Domain & HTTPS Setup:** Setting `BETTER_AUTH_URL` to the client's final HTTPS domain on Hostinger.
+3. **Live Vercel Blob Token:** Populating `BLOB_READ_WRITE_TOKEN`.
+4. **Custom Domain & HTTPS Setup:** Setting `BETTER_AUTH_URL` to the client's final HTTPS domain.
 
 ## G. Risks and operational guidelines
 
@@ -112,4 +112,4 @@ These items require real host environment credentials and access during client d
 
 ## Hostinger deployment boundary
 
-The build uses Nitro `node-server` output and starts with `npm start` (`node .output/server/index.mjs`). The client should confirm their Hostinger plan includes Node.js web apps before deployment. The codebase contains implementations for self-hosted staff authentication, the admin CMS control panel, S3 storage integration, and transactional row locking. Production behavior has not been verified on the client's live infrastructure. Launch requires configuring and testing the production database, storage credentials, initial staff account, custom domain/HTTPS, and Hostinger Node.js runtime as detailed in `HOSTINGER_DEPLOYMENT.md`.
+The build uses Nitro `node-server` output and starts with `npm start` (`node .output/server/index.mjs`). The client should confirm their Hostinger plan includes Node.js web apps before deployment. The codebase contains implementations for self-hosted staff authentication, the admin CMS control panel, Vercel Blob storage integration, and transactional row locking. Production behavior has not been verified on the client's live infrastructure. Launch requires configuring and testing the production database, storage credentials, initial staff account, custom domain/HTTPS, and Hostinger Node.js runtime as detailed in `HOSTINGER_DEPLOYMENT.md`.

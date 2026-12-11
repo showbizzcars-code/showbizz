@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { ENQUIRY_HOURLY_LIMIT, ENQUIRY_IP_HOURLY_LIMIT } from "./brand.ts";
-import { formatDailyRate } from "./money.ts";
+import { formatDailyRate, formatInrDailyRate } from "./money.ts";
 import {
   EMPTY_SETTINGS,
   publicSettingsFromRows,
@@ -20,13 +19,15 @@ import {
   PUBLIC_VEHICLE_LIST_SQL,
 } from "./sql.ts";
 import { isStaffRole, type StaffRole } from "./access.ts";
-import { parseEnquiry, parseSlug } from "./validate.ts";
+import { parseSlug } from "./validate.ts";
 
 export type Availability = "available" | "unavailable" | "on_request";
 
 export type PublicVehicleCard = {
   slug: string;
   title: string;
+  manufacturer: string | null;
+  model: string | null;
   summary: string;
   category: string | null;
   seats: number | null;
@@ -37,6 +38,8 @@ export type PublicVehicleCard = {
   availabilityNote: string | null;
   dailyRateLabel: string | null;
   price: { currency: string; amount: string } | null;
+  coverImageUrl: string | null;
+  coverImageAlt: string | null;
 };
 
 export type PublicVehicleImage = {
@@ -123,16 +126,24 @@ function rateParts(minor: unknown, currency: unknown): {
   const amount = intOrNull(minor);
   const code = textOrNull(currency);
   if (amount == null || !code) return { dailyRateLabel: null, price: null };
-  const dailyRateLabel = formatDailyRate(amount, code);
+  const dailyRateLabel =
+    code === "INR" ? formatInrDailyRate(amount) : formatDailyRate(amount, code);
   if (!dailyRateLabel) return { dailyRateLabel: null, price: null };
   return { dailyRateLabel, price: { currency: code, amount: (amount / 100).toFixed(2) } };
 }
 
-function cardFromRow(row: Record<string, unknown>): PublicVehicleCard {
+function cardFromRow(
+  row: Record<string, unknown>,
+  resolveImageUrl?: (key: string) => string | null,
+): PublicVehicleCard {
   const note = text(row.availability_note).trim();
+  const coverKey = textOrNull(row.cover_image_key);
+  const coverImageUrl = coverKey && resolveImageUrl ? resolveImageUrl(coverKey) : null;
   return {
     slug: text(row.slug),
     title: text(row.title),
+    manufacturer: textOrNull(row.manufacturer),
+    model: textOrNull(row.model),
     summary: text(row.summary),
     category: textOrNull(row.category),
     seats: intOrNull(row.seats),
@@ -142,6 +153,8 @@ function cardFromRow(row: Record<string, unknown>): PublicVehicleCard {
     availability: availabilityOf(row.availability),
     availabilityNote: note || null,
     ...rateParts(row.daily_rate_minor, row.currency_code),
+    coverImageUrl,
+    coverImageAlt: coverImageUrl ? textOrNull(row.cover_image_alt) || text(row.title) : null,
   };
 }
 
@@ -169,6 +182,7 @@ async function requestOrigin(): Promise<string | null> {
 
 export const getHomeSnapshot = createServerFn({ method: "GET" }).handler(async () => {
   const sql = await sqlClient();
+  const { publicImageUrl } = await import("./server-env.server.ts");
   const vehicles = await sql.query<Record<string, unknown>>(PUBLIC_VEHICLE_LIST_SQL);
   const testimonials = await sql.query<Record<string, unknown>>(PUBLIC_TESTIMONIAL_SQL);
   const faqs = await sql.query<Record<string, unknown>>(PUBLIC_FAQ_SQL);
@@ -176,7 +190,7 @@ export const getHomeSnapshot = createServerFn({ method: "GET" }).handler(async (
   return {
     origin: await requestOrigin(),
     settings,
-    vehicles: vehicles.slice(0, 6).map(cardFromRow),
+    vehicles: vehicles.slice(0, 6).map((row) => cardFromRow(row, publicImageUrl)),
     vehicleCount: vehicles.length,
     testimonials: testimonials.slice(0, 3).map(testimonialFromRow),
     faqs: faqs.slice(0, 4).map(faqFromRow),
@@ -185,9 +199,14 @@ export const getHomeSnapshot = createServerFn({ method: "GET" }).handler(async (
 
 export const listPublishedVehicles = createServerFn({ method: "GET" }).handler(async () => {
   const sql = await sqlClient();
+  const { publicImageUrl } = await import("./server-env.server.ts");
   const rows = await sql.query<Record<string, unknown>>(PUBLIC_VEHICLE_LIST_SQL);
   const settings = await readSettings();
-  return { origin: await requestOrigin(), settings, vehicles: rows.map(cardFromRow) };
+  return {
+    origin: await requestOrigin(),
+    settings,
+    vehicles: rows.map((row) => cardFromRow(row, publicImageUrl)),
+  };
 });
 
 export const getPublishedVehicle = createServerFn({ method: "GET" })
@@ -203,14 +222,18 @@ export const getPublishedVehicle = createServerFn({ method: "GET" })
     if (!row) return null;
     const { publicImageUrl } = await import("./server-env.server.ts");
     const images = await sql.query<Record<string, unknown>>(PUBLIC_VEHICLE_IMAGES_SQL, [row.id]);
+    const resolvedImages: PublicVehicleImage[] = images.map((image) => ({
+      alt: text(image.alt),
+      url: publicImageUrl(text(image.storage_key)),
+      sortOrder: intOrNull(image.sort_order) ?? 0,
+    }));
+    const firstWithUrl = resolvedImages.find((img) => Boolean(img.url));
     const detail: PublicVehicleDetail = {
-      ...cardFromRow(row),
+      ...cardFromRow(row, publicImageUrl),
+      coverImageUrl: firstWithUrl?.url ?? null,
+      coverImageAlt: firstWithUrl?.alt ?? null,
       description: text(row.description),
-      images: images.map((image) => ({
-        alt: text(image.alt),
-        url: publicImageUrl(text(image.storage_key)),
-        sortOrder: intOrNull(image.sort_order) ?? 0,
-      })),
+      images: resolvedImages,
     };
     return {
       origin: await requestOrigin(),
@@ -291,17 +314,6 @@ export const submitEnquiry = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<EnquiryResult> => {
     const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
     assertSameSiteRequest();
-    const parsed = parseEnquiry(data);
-    if (!parsed.ok) return parsed;
-    const input = parsed.value;
-    const sql = await sqlClient();
-    const phoneCount = await sql<{ n: number }>`
-      select count(*) as n from enquiry
-      where phone = ${input.phone} and created_at > now() - interval '1 hour'
-    `;
-    if (Number(phoneCount[0]?.n ?? 0) >= ENQUIRY_HOURLY_LIMIT) {
-      return { ok: false, error: "Please wait before sending another enquiry." };
-    }
 
     let ipHash: string | null = null;
     try {
@@ -316,45 +328,15 @@ export const submitEnquiry = createServerFn({ method: "POST" })
     } catch {
       ipHash = null;
     }
-    if (ipHash) {
-      const ipCount = await sql<{ n: number }>`
-        select count(*) as n from enquiry
-        where ip_hash = ${ipHash} and created_at > now() - interval '1 hour'
-      `;
-      if (Number(ipCount[0]?.n ?? 0) >= ENQUIRY_IP_HOURLY_LIMIT) {
-        return { ok: false, error: "Please wait before sending another enquiry." };
-      }
-    }
 
-    let vehicleId: string | null = null;
-    if (input.vehicleSlug) {
-      const found = await sql<{ id: string }>`
-        select id from vehicle where status = 'published' and slug = ${input.vehicleSlug} limit 1
-      `;
-      if (!found[0]) return { ok: false, error: "That vehicle is not published." };
-      vehicleId = found[0].id;
+    const sql = await sqlClient();
+    const { createEnquiryInDb } = await import("./admin.server.ts");
+    const result = await createEnquiryInDb(sql, data, ipHash);
+    if (result.ok) {
+      const { logInfo } = await import("./log.server.ts");
+      logInfo("enquiry.created", { id: result.id });
     }
-
-    const id = crypto.randomUUID();
-    await sql`
-      insert into enquiry (
-        id, vehicle_id, contact_name, phone, email, message, start_on, end_on, status, ip_hash
-      ) values (
-        ${id},
-        ${vehicleId},
-        ${input.contactName},
-        ${input.phone},
-        ${input.email || null},
-        ${input.message},
-        ${input.startOn || null},
-        ${input.endOn || null},
-        'new',
-        ${ipHash}
-      )
-    `;
-    const { logInfo } = await import("./log.server.ts");
-    logInfo("enquiry.created", { id, vehicleId, hasEmail: Boolean(input.email) });
-    return { ok: true, id };
+    return result;
   });
 
 export const getAdminOverview = createServerFn({ method: "GET" })

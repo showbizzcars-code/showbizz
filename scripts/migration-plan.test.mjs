@@ -62,7 +62,13 @@ test("production migration directory exposes ordered schema files", () => {
   const pending = pendingMigrations(readdirSync(migrationsDir), []);
   assert.deepEqual(
     pending.map((migration) => migration.name),
-    ["0001_auth.sql", "0002_showbizz.sql", "0003_admin_cms.sql", "0004_storage_cleanup.sql"],
+    [
+      "0001_auth.sql",
+      "0002_showbizz.sql",
+      "0003_admin_cms.sql",
+      "0004_storage_cleanup.sql",
+      "0005_vehicle_make_model.sql",
+    ],
   );
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
 });

@@ -1,30 +1,20 @@
 /**
- * Server-only environment reads. Never return raw secret values.
- * There is no dotenv file: the platform injects these on deploy, and the
- * preview leaves them unset on purpose.
+ * Server-only environment and image URL validation helpers.
+ * Vercel Blob stores full HTTPS URLs directly in `vehicle_image.storage_key`.
  */
-export function imagePublicBaseUrl(): string | null {
-  const raw = process.env.IMAGE_PUBLIC_BASE_URL?.trim();
-  if (!raw) return null;
+export function isValidHttpsImageUrl(value: string): boolean {
   try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:") return null;
-    if (url.username || url.password) return null;
-    const path = url.pathname.replace(/\/$/, "");
-    return `${url.origin}${path}`;
+    const url = new URL(value);
+    if (url.protocol !== "https:") return false;
+    if (url.username || url.password) return false;
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
 
 export function publicImageUrl(storageKey: string): string | null {
-  const base = imagePublicBaseUrl();
-  if (!base) return null;
-  if (!/^[a-zA-Z0-9/_.-]+$/.test(storageKey) || storageKey.includes("..")) return null;
-  const encoded = storageKey
-    .split("/")
-    .filter(Boolean)
-    .map((part) => encodeURIComponent(part))
-    .join("/");
-  return `${base}/${encoded}`;
+  const trimmed = storageKey.trim();
+  if (!trimmed || !trimmed.startsWith("https://")) return null;
+  return isValidHttpsImageUrl(trimmed) ? trimmed : null;
 }

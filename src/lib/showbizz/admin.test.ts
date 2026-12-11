@@ -38,7 +38,7 @@ test("recordPendingStorageCleanup records queue items and preserves queue record
 
 test("reorderVehicleImagesInDb checks exact-set matching, uniqueness, and updates database sort_order", async () => {
   const { getSql } = await import("../db.ts");
-  const { reorderVehicleImagesInDb } = await import("./admin.ts");
+  const { reorderVehicleImagesInDb } = await import("./admin.server.ts");
 
   const sql = await getSql();
 
@@ -138,7 +138,7 @@ test("retryPendingStorageCleanups processes targeted keys, removes succeeded, an
 
   const mockDeleteFn = async (key: string) => {
     if (key === keyFail) {
-      throw new Error("Simulated S3 connection timeout");
+      throw new Error("Simulated Blob connection timeout");
     }
     // keySuccess resolves cleanly
   };
@@ -164,7 +164,7 @@ test("retryPendingStorageCleanups processes targeted keys, removes succeeded, an
   `;
   assert.equal(failRow.length, 1);
   assert.equal(failRow[0].attempts, 2);
-  assert.match(failRow[0].reason, /Simulated S3 connection timeout/);
+  assert.match(failRow[0].reason, /Simulated Blob connection timeout/);
 
   // Verify keyUnrelated was untouched (attempts remains 1)
   const unrelatedRow = await sql<{ attempts: number }>`
@@ -280,3 +280,218 @@ test("image storage is untouched when the metadata transaction fails to commit",
   assert.equal(events.includes("commit"), false);
   assert.equal(storageDeleteCalls, 0);
 });
+
+test("full vehicle lifecycle: draft -> upload images -> publish -> public queries -> edit keeps images -> unpublish", async () => {
+  const { getSql } = await import("../db.ts");
+  const { saveVehicleInDb, uploadVehicleImageInDb } = await import("./admin.server.ts");
+  const {
+    PUBLIC_VEHICLE_LIST_SQL,
+    PUBLIC_VEHICLE_BY_SLUG_SQL,
+    PUBLIC_VEHICLE_IMAGES_SQL,
+  } = await import("./sql.ts");
+  const { formatInrDailyRate, paiseToRupeesInput } = await import("./money.ts");
+
+  const sql = await getSql();
+  const slug = `test-s-class-${Date.now()}`;
+  const origToken = process.env.BLOB_READ_WRITE_TOKEN;
+  process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_lifecycle";
+
+  const mockAdapter = {
+    put: async (pathname: string) => ({
+      url: `https://store.public.blob.vercel-storage.com/${pathname}`,
+    }),
+    del: async () => {},
+  };
+
+  try {
+    // 1. Create draft vehicle with INR pricing and manufacturer/model
+    const created = await saveVehicleInDb(sql, "staff-user-1", {
+      title: "Mercedes S-Class",
+      slug,
+      manufacturer: "Mercedes-Benz",
+      model: "S 450",
+      category: "Luxury Sedan",
+      seats: "4",
+      modelYear: "2025",
+      transmission: "automatic",
+      fuel: "Petrol",
+      dailyRateInr: "2,500",
+      availability: "available",
+      availabilityNote: "Chauffeur ready",
+      summary: "Executive flagship sedan.",
+      description: "Full description",
+      status: "draft",
+    });
+
+    // Draft must not appear publicly
+    const draftList = await sql.query<{ slug: string }>(PUBLIC_VEHICLE_LIST_SQL);
+    assert.equal(draftList.some((r) => r.slug === slug), false);
+
+    // 2. Upload two valid images
+    const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const validJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+
+    const img1 = await uploadVehicleImageInDb(
+      sql,
+      {
+        vehicleId: created.id,
+        fileName: "front.png",
+        contentType: "image/png",
+        base64Data: validPng.toString("base64"),
+        alt: "Front view",
+      },
+      { adapter: mockAdapter },
+    );
+    const img2 = await uploadVehicleImageInDb(
+      sql,
+      {
+        vehicleId: created.id,
+        fileName: "interior.jpg",
+        contentType: "image/jpeg",
+        base64Data: validJpeg.toString("base64"),
+        alt: "Interior view",
+      },
+      { adapter: mockAdapter },
+    );
+    assert.equal(img1.sortOrder, 0);
+    assert.equal(img2.sortOrder, 1);
+
+    // 3. Publish vehicle
+    await saveVehicleInDb(sql, "staff-user-1", {
+      id: created.id,
+      title: "Mercedes S-Class",
+      slug,
+      manufacturer: "Mercedes-Benz",
+      model: "S 450",
+      dailyRateInr: "2500",
+      availability: "available",
+      status: "published",
+    });
+
+    const pubList = await sql.query<Record<string, unknown>>(PUBLIC_VEHICLE_LIST_SQL);
+    const pubCard = pubList.find((r) => r.slug === slug);
+    assert.ok(pubCard);
+    assert.equal(pubCard.manufacturer, "Mercedes-Benz");
+    assert.equal(pubCard.model, "S 450");
+    assert.equal(pubCard.daily_rate_minor, 250000);
+    assert.equal(pubCard.currency_code, "INR");
+    assert.equal(formatInrDailyRate(Number(pubCard.daily_rate_minor)), "₹2,500");
+    assert.equal(paiseToRupeesInput(Number(pubCard.daily_rate_minor)), "2500");
+    assert.equal(pubCard.cover_image_key, img1.storageKey);
+
+    // Public detail + gallery images
+    const pubDetail = await sql.query<Record<string, unknown>>(PUBLIC_VEHICLE_BY_SLUG_SQL, [slug]);
+    assert.equal(pubDetail.length, 1);
+    const gallery = await sql.query<{ storage_key: string; sort_order: number }>(
+      PUBLIC_VEHICLE_IMAGES_SQL,
+      [pubDetail[0].id],
+    );
+    assert.equal(gallery.length, 2);
+    assert.equal(gallery[0].storage_key, img1.storageKey);
+    assert.equal(gallery[1].storage_key, img2.storageKey);
+
+    // 4. Edit vehicle price & details without losing images
+    await saveVehicleInDb(sql, "staff-user-1", {
+      id: created.id,
+      title: "Mercedes S-Class Updated",
+      slug,
+      manufacturer: "Mercedes-Benz",
+      model: "S 500",
+      dailyRateInr: "5000",
+      availability: "on_request",
+      status: "published",
+    });
+
+    const editedDetail = await sql.query<Record<string, unknown>>(PUBLIC_VEHICLE_BY_SLUG_SQL, [slug]);
+    assert.equal(editedDetail[0].title, "Mercedes S-Class Updated");
+    assert.equal(editedDetail[0].model, "S 500");
+    assert.equal(editedDetail[0].daily_rate_minor, 500000);
+    const imagesAfterEdit = await sql.query(PUBLIC_VEHICLE_IMAGES_SQL, [created.id]);
+    assert.equal(imagesAfterEdit.length, 2);
+
+    // 5. Unpublish vehicle -> hidden from public
+    await saveVehicleInDb(sql, "staff-user-1", {
+      id: created.id,
+      title: "Mercedes S-Class Updated",
+      slug,
+      dailyRateInr: "5000",
+      status: "draft",
+    });
+    const afterUnpublish = await sql.query<Record<string, unknown>>(PUBLIC_VEHICLE_BY_SLUG_SQL, [slug]);
+    assert.equal(afterUnpublish.length, 0);
+
+    await sql`delete from vehicle where id = ${created.id}`;
+  } finally {
+    if (origToken !== undefined) process.env.BLOB_READ_WRITE_TOKEN = origToken;
+    else delete process.env.BLOB_READ_WRITE_TOKEN;
+  }
+});
+
+test("enquiry creation persists and prevents rapid duplicate submissions", async () => {
+  const { getSql } = await import("../db.ts");
+  const { createEnquiryInDb } = await import("./admin.server.ts");
+  const sql = await getSql();
+
+  const phone = `+9198765${String(Date.now()).slice(-5)}`;
+  const payload = {
+    contactName: "Rohan Sharma",
+    phone,
+    email: "rohan@example.com",
+    message: "Interested in booking a sedan for next weekend.",
+    startOn: "2026-12-20",
+    endOn: "2026-12-22",
+    vehicleSlug: "",
+    companyWebsite: "",
+  };
+
+  const first = await createEnquiryInDb(sql, payload, null);
+  assert.equal(first.ok, true);
+
+  const duplicate = await createEnquiryInDb(sql, payload, null);
+  assert.equal(duplicate.ok, false);
+  if (!duplicate.ok) {
+    assert.match(duplicate.error, /already sent/i);
+  }
+
+  if (first.ok) {
+    await sql`delete from enquiry where id = ${first.id}`;
+  }
+});
+
+test("settings save validates URLs and overrides default Instagram and Facebook links", async () => {
+  const { getSql } = await import("../db.ts");
+  const { saveSettingsInDb } = await import("./admin.server.ts");
+  const { publicSettingsFromRows } = await import("./settings.ts");
+  const { socialLinksForSettings } = await import("./present.ts");
+  const { PUBLIC_SETTINGS_SQL } = await import("./sql.ts");
+
+  const sql = await getSql();
+
+  await assert.rejects(
+    () =>
+      saveSettingsInDb(sql, "admin-1", {
+        instagram_url: "http://insecure.example/ig",
+      }),
+    /https:\/\//,
+  );
+
+  await saveSettingsInDb(sql, "admin-1", {
+    whatsapp_e164: "+919876543210",
+    public_email: "bookings@showbizzcars.com",
+    public_phone: "+919876543210",
+    address: "Mumbai, India",
+    instagram_url: "https://instagram.com/custom_showbizz",
+    facebook_url: "https://facebook.com/custom_showbizz",
+    x_url: "",
+    youtube_url: "",
+  });
+
+  const rows = await sql.query<{ key: string; value: string }>(PUBLIC_SETTINGS_SQL);
+  const parsed = publicSettingsFromRows(rows);
+  const links = socialLinksForSettings(parsed);
+  assert.equal(links.find((l) => l.label === "Instagram")?.href, "https://instagram.com/custom_showbizz");
+  assert.equal(links.find((l) => l.label === "Facebook")?.href, "https://facebook.com/custom_showbizz");
+
+  await sql`delete from site_setting`;
+});
+

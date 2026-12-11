@@ -2,7 +2,7 @@
 
 Server-rendered car-rental website foundation for Showbizz Cars. This repository preserves the existing TanStack Start application and prepares its runtime output for a self-hosted Node.js deployment.
 
-> **Status:** Self-hosted authentication, admin CMS (vehicles, enquiries, posts, FAQs, testimonials, settings), S3 image storage adapter, and database migrations are implemented and verified.
+> **Status:** Self-hosted authentication, admin CMS (vehicles, enquiries, posts, FAQs, testimonials, settings), Vercel Blob image storage, and database migrations are implemented and verified.
 
 ## Technology
 

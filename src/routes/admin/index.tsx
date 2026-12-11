@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import {
   adminListVehicles,
   adminSaveVehicle,
@@ -15,14 +15,17 @@ import {
   adminDeletePost,
   adminListFaqs,
   adminSaveFaq,
+  adminReorderFaqs,
   adminDeleteFaq,
   adminListTestimonials,
   adminSaveTestimonial,
+  adminReorderTestimonials,
   adminDeleteTestimonial,
   adminGetSettings,
   adminSaveSettings,
 } from "@/lib/showbizz/admin";
 import { getAdminOverview, type AdminOverview } from "@/lib/showbizz/content";
+import { slugifyTitle } from "@/lib/showbizz/validate";
 
 export const Route = createFileRoute("/admin/")({
   component: AdminDashboard,
@@ -30,21 +33,56 @@ export const Route = createFileRoute("/admin/")({
 
 type Tab = "overview" | "vehicles" | "enquiries" | "posts" | "faqs" | "testimonials" | "settings";
 
+type Feedback = { type: "success" | "error"; text: string } | null;
+
+const MAX_CLIENT_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function FeedbackBanner({ feedback }: { feedback: Feedback }) {
+  if (!feedback) return null;
+  return (
+    <p
+      role={feedback.type === "error" ? "alert" : "status"}
+      className={`mb-4 rounded-control border px-3 py-2 text-sm font-medium ${
+        feedback.type === "error"
+          ? "border-danger/50 bg-danger/10 text-danger"
+          : "border-line bg-bg text-ink"
+      }`}
+    >
+      {feedback.text}
+    </p>
+  );
+}
+
 function AdminDashboard() {
+  const router = useRouter();
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [error, setError] = useState<string | null>(null);
 
+  const loadOverview = async () => {
+    try {
+      const next = await getAdminOverview();
+      setOverview(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error loading dashboard.");
+    }
+  };
+
   useEffect(() => {
-    getAdminOverview()
-      .then(setOverview)
-      .catch((err) => setError(err instanceof Error ? err.message : "Error loading dashboard."));
+    loadOverview();
   }, []);
+
+  const handleDataMutated = async () => {
+    await Promise.all([loadOverview(), router.invalidate()]);
+  };
 
   if (error) {
     return (
       <main className="mx-auto max-w-5xl px-5 py-10">
-        <p role="alert" className="text-sm text-danger">{error}</p>
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
       </main>
     );
   }
@@ -65,7 +103,7 @@ function AdminDashboard() {
           <p className="mt-3 text-sm text-muted">
             This account is signed in, but it is not on the staff list. An admin operator with database access must grant you a role.
           </p>
-          <p className="mt-4 text-xs font-mono uppercase text-muted">User ID</p>
+          <p className="mt-4 font-mono text-xs uppercase text-muted">User ID</p>
           <p className="mt-1 break-all font-mono text-sm">{overview.userId}</p>
         </section>
       </main>
@@ -74,13 +112,16 @@ function AdminDashboard() {
 
   return (
     <main className="mx-auto max-w-6xl px-5 py-10">
-      <div className="flex flex-wrap gap-2 border-b border-line pb-4 mb-8">
+      <div className="mb-8 flex flex-wrap gap-2 border-b border-line pb-4">
         {(["overview", "vehicles", "enquiries", "posts", "faqs", "testimonials", "settings"] as Tab[]).map((tab) => (
           <button
             key={tab}
+            type="button"
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 rounded-control text-sm font-medium capitalize transition ${
-              activeTab === tab ? "bg-accent text-accent-fg" : "border border-line bg-surface text-ink hover:bg-line/30"
+            className={`rounded-control px-4 py-2 text-sm font-medium capitalize transition ${
+              activeTab === tab
+                ? "bg-accent text-accent-fg"
+                : "border border-line bg-surface text-ink hover:bg-line/30"
             }`}
           >
             {tab}
@@ -88,35 +129,54 @@ function AdminDashboard() {
         ))}
       </div>
 
-      {activeTab === "overview" && <OverviewTab overview={overview} />}
-      {activeTab === "vehicles" && <VehiclesTab />}
-      {activeTab === "enquiries" && <EnquiriesTab />}
-      {activeTab === "posts" && <PostsTab />}
-      {activeTab === "faqs" && <FaqsTab />}
-      {activeTab === "testimonials" && <TestimonialsTab />}
-      {activeTab === "settings" && <SettingsTab role={overview.role} />}
+      {activeTab === "overview" && <OverviewTab overview={overview} onNavigate={setActiveTab} />}
+      {activeTab === "vehicles" && <VehiclesTab onMutate={handleDataMutated} />}
+      {activeTab === "enquiries" && <EnquiriesTab onMutate={handleDataMutated} />}
+      {activeTab === "posts" && <PostsTab onMutate={handleDataMutated} />}
+      {activeTab === "faqs" && <FaqsTab onMutate={handleDataMutated} />}
+      {activeTab === "testimonials" && <TestimonialsTab onMutate={handleDataMutated} />}
+      {activeTab === "settings" && <SettingsTab role={overview.role} onMutate={handleDataMutated} />}
     </main>
   );
 }
 
 // --- OVERVIEW TAB ---
-function OverviewTab({ overview }: { overview: AdminOverview }) {
+function OverviewTab({
+  overview,
+  onNavigate,
+}: {
+  overview: AdminOverview;
+  onNavigate: (tab: Tab) => void;
+}) {
+  const cards: Array<{ label: string; val: string; tab: Tab }> = [
+    {
+      label: "Vehicles",
+      val: `${overview.counts?.publishedVehicles ?? 0} published / ${overview.counts?.vehicles ?? 0} total`,
+      tab: "vehicles",
+    },
+    { label: "New Enquiries", val: String(overview.counts?.newEnquiries ?? 0), tab: "enquiries" },
+    { label: "Blog Posts", val: String(overview.counts?.posts ?? 0), tab: "posts" },
+    { label: "FAQs", val: String(overview.counts?.faqs ?? 0), tab: "faqs" },
+    { label: "Testimonials", val: String(overview.counts?.testimonials ?? 0), tab: "testimonials" },
+  ];
+
   return (
     <section>
       <h1 className="font-display text-3xl">Staff Desk Overview</h1>
-      <p className="mt-2 text-sm text-muted">Signed in as <span className="font-semibold uppercase">{overview.role}</span>.</p>
-      <dl className="mt-6 grid gap-4 sm:grid-cols-3">
-        {[
-          ["Vehicles", `${overview.counts?.publishedVehicles ?? 0} published / ${overview.counts?.vehicles ?? 0} total`],
-          ["New Enquiries", String(overview.counts?.newEnquiries ?? 0)],
-          ["Blog Posts", String(overview.counts?.posts ?? 0)],
-          ["FAQs", String(overview.counts?.faqs ?? 0)],
-          ["Testimonials", String(overview.counts?.testimonials ?? 0)],
-        ].map(([label, val]) => (
-          <div key={label} className="rounded-card border border-line bg-surface p-4">
-            <dt className="text-xs font-medium text-muted uppercase">{label}</dt>
-            <dd className="mt-2 text-2xl font-bold tabular-nums">{val}</dd>
-          </div>
+      <p className="mt-2 text-sm text-muted">
+        Signed in as <span className="font-semibold uppercase">{overview.role}</span>.
+      </p>
+      <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map((card) => (
+          <button
+            key={card.label}
+            type="button"
+            onClick={() => onNavigate(card.tab)}
+            className="rounded-card border border-line bg-surface p-4 text-left transition hover:border-muted/60"
+          >
+            <dt className="text-xs font-medium uppercase text-muted">{card.label}</dt>
+            <dd className="mt-2 text-2xl font-bold tabular-nums">{card.val}</dd>
+          </button>
         ))}
       </dl>
     </section>
@@ -124,21 +184,69 @@ function OverviewTab({ overview }: { overview: AdminOverview }) {
 }
 
 // --- VEHICLES TAB ---
-function VehiclesTab() {
-  const [vehicles, setVehicles] = useState<any[]>([]);
+type VehicleSummary = Awaited<ReturnType<typeof adminListVehicles>>[number];
+type VehicleDetail = NonNullable<Awaited<ReturnType<typeof adminGetVehicle>>>;
+
+function emptyVehicleDraft(): VehicleDetail {
+  return {
+    vehicle: {
+      id: "",
+      slug: "",
+      title: "",
+      manufacturer: "",
+      model: "",
+      summary: "",
+      description: "",
+      category: "",
+      seats: null,
+      model_year: null,
+      transmission: "",
+      fuel: "",
+      daily_rate_minor: null,
+      daily_rate_inr: "",
+      currency_code: "INR",
+      availability: "unavailable",
+      availability_note: "",
+      status: "draft",
+    },
+    images: [],
+  };
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = typeof reader.result === "string" ? reader.result : "";
+      const comma = raw.indexOf(",");
+      resolve(comma >= 0 ? raw.slice(comma + 1) : raw);
+    };
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
+  const [vehicles, setVehicles] = useState<VehicleSummary[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [selectedVehicle, setSelectedVehicle] = useState<any | null>(null);
+  const [selectedVehicle, setSelectedVehicle] = useState<VehicleDetail | null>(null);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [slugValue, setSlugValue] = useState("");
+  const [titleValue, setTitleValue] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteImgId, setConfirmDeleteImgId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
 
   const loadVehicles = async () => {
     setLoading(true);
     try {
       const data = await adminListVehicles();
       setVehicles(data);
-    } catch (e: any) {
-      setMsg(e.message || "Failed to load vehicles.");
+    } catch (e) {
+      setFeedback({ type: "error", text: e instanceof Error ? e.message : "Failed to load vehicles." });
     } finally {
       setLoading(false);
     }
@@ -149,65 +257,94 @@ function VehiclesTab() {
   }, []);
 
   const openEdit = async (id?: string) => {
-    setEditingId(id || "new");
+    setFeedback(null);
+    setConfirmDeleteImgId(null);
     if (id) {
-      const res = await adminGetVehicle({ data: id });
-      setSelectedVehicle(res);
+      try {
+        const res = await adminGetVehicle({ data: id });
+        if (!res) {
+          setFeedback({ type: "error", text: "Vehicle could not be found." });
+          return;
+        }
+        setEditingId(id);
+        setSelectedVehicle(res);
+        setTitleValue(res.vehicle.title);
+        setSlugValue(res.vehicle.slug);
+        setSlugTouched(true);
+      } catch (err) {
+        setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to load vehicle." });
+      }
     } else {
-      setSelectedVehicle({
-        vehicle: {
-          slug: "",
-          title: "",
-          summary: "",
-          description: "",
-          category: "",
-          seats: "",
-          model_year: "",
-          transmission: "",
-          fuel: "",
-          daily_rate_minor: "",
-          currency_code: "",
-          availability: "unavailable",
-          availability_note: "",
-          status: "draft",
-        },
-        images: [],
-      });
+      const draft = emptyVehicleDraft();
+      setEditingId("new");
+      setSelectedVehicle(draft);
+      setTitleValue("");
+      setSlugValue("");
+      setSlugTouched(false);
+    }
+  };
+
+  const handleTitleChange = (nextTitle: string) => {
+    setTitleValue(nextTitle);
+    if (!slugTouched && editingId === "new") {
+      setSlugValue(slugifyTitle(nextTitle));
     }
   };
 
   const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!selectedVehicle) return;
     setSaving(true);
-    setMsg(null);
+    setFeedback(null);
+
     const form = new FormData(e.currentTarget);
-    const data: any = { id: selectedVehicle.vehicle.id };
-    form.forEach((value, key) => (data[key] = value));
+    const data: Record<string, unknown> = {
+      id: selectedVehicle.vehicle.id || undefined,
+    };
+    form.forEach((value, key) => {
+      data[key] = typeof value === "string" ? value : "";
+    });
 
     try {
-      await adminSaveVehicle({ data });
-      setMsg("Vehicle saved successfully!");
-      setEditingId(null);
-      loadVehicles();
-    } catch (err: any) {
-      setMsg(err.message || "Failed to save vehicle.");
+      const result = await adminSaveVehicle({ data });
+      const refreshed = await adminGetVehicle({ data: result.id });
+      if (refreshed) {
+        setEditingId(result.id);
+        setSelectedVehicle(refreshed);
+        setTitleValue(refreshed.vehicle.title);
+        setSlugValue(refreshed.vehicle.slug);
+        setSlugTouched(true);
+      }
+      await loadVehicles();
+      await onMutate();
+      setFeedback({
+        type: "success",
+        text: selectedVehicle.vehicle.id
+          ? "Vehicle updated in database."
+          : "Vehicle created. You can now upload photos below or publish it.",
+      });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to save vehicle." });
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this vehicle listing?")) return;
+    setFeedback(null);
     try {
       await adminDeleteVehicle({ data: id });
-      loadVehicles();
-    } catch (err: any) {
-      alert(err.message);
+      setConfirmDeleteId(null);
+      await loadVehicles();
+      await onMutate();
+      setFeedback({ type: "success", text: "Vehicle deleted." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to delete vehicle." });
     }
   };
 
   const handleMoveImg = async (index: number, direction: "up" | "down") => {
-    if (!selectedVehicle?.images || !selectedVehicle?.vehicle?.id) return;
+    if (!selectedVehicle?.images || !selectedVehicle.vehicle.id) return;
     const images = [...selectedVehicle.images];
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= images.length) return;
@@ -216,7 +353,8 @@ function VehiclesTab() {
     images[index] = images[targetIndex];
     images[targetIndex] = temp;
 
-    const imageIds = images.map((img: any) => img.id);
+    const imageIds = images.map((img) => img.id);
+    setFeedback(null);
     try {
       await adminReorderVehicleImages({
         data: {
@@ -225,80 +363,190 @@ function VehiclesTab() {
         },
       });
       const res = await adminGetVehicle({ data: selectedVehicle.vehicle.id });
-      setSelectedVehicle(res);
-    } catch (err: any) {
-      alert(err.message);
+      if (res) setSelectedVehicle(res);
+      await loadVehicles();
+      await onMutate();
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to reorder images." });
     }
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !selectedVehicle?.vehicle?.id) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64 = (reader.result as string).split(",")[1];
-      try {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = "";
+    if (files.length === 0 || !selectedVehicle?.vehicle?.id) return;
+
+    setUploading(true);
+    setFeedback(null);
+    let uploadedCount = 0;
+
+    try {
+      for (const file of files) {
+        if (!ALLOWED_IMAGE_MIME.has(file.type)) {
+          throw new Error(`${file.name}: Only JPEG, PNG, and WebP images are allowed.`);
+        }
+        if (file.size <= 0 || file.size > MAX_CLIENT_IMAGE_BYTES) {
+          throw new Error(`${file.name}: File must be 5 MB or smaller.`);
+        }
+        const base64Data = await readFileAsBase64(file);
         await adminUploadVehicleImage({
           data: {
             vehicleId: selectedVehicle.vehicle.id,
             fileName: file.name,
             contentType: file.type,
-            base64Data: base64,
-            alt: selectedVehicle.vehicle.title,
+            base64Data,
+            alt: selectedVehicle.vehicle.title || file.name,
           },
         });
-        const res = await adminGetVehicle({ data: selectedVehicle.vehicle.id });
-        setSelectedVehicle(res);
-      } catch (err: any) {
-        alert(err.message);
+        uploadedCount += 1;
       }
-    };
-    reader.readAsDataURL(file);
+
+      const res = await adminGetVehicle({ data: selectedVehicle.vehicle.id });
+      if (res) setSelectedVehicle(res);
+      await loadVehicles();
+      await onMutate();
+      setFeedback({
+        type: "success",
+        text: `Uploaded ${uploadedCount} ${uploadedCount === 1 ? "photo" : "photos"} successfully.`,
+      });
+    } catch (err) {
+      const res = await adminGetVehicle({ data: selectedVehicle.vehicle.id }).catch(() => null);
+      if (res) setSelectedVehicle(res);
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Image upload failed.",
+      });
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleDeleteImg = async (imgId: string) => {
+    if (!selectedVehicle?.vehicle.id) return;
+    setFeedback(null);
     try {
       await adminDeleteVehicleImage({ data: imgId });
+      setConfirmDeleteImgId(null);
       const res = await adminGetVehicle({ data: selectedVehicle.vehicle.id });
-      setSelectedVehicle(res);
-    } catch (err: any) {
-      alert(err.message);
+      if (res) setSelectedVehicle(res);
+      await loadVehicles();
+      await onMutate();
+      setFeedback({ type: "success", text: "Image removed." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to delete image." });
     }
   };
 
   if (editingId && selectedVehicle) {
     const v = selectedVehicle.vehicle;
     return (
-      <section className="bg-surface p-6 rounded-card border border-line">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-bold">{v.id ? "Edit Vehicle" : "New Vehicle"}</h2>
-          <button onClick={() => setEditingId(null)} className="text-sm underline">Cancel</button>
+      <section className="rounded-card border border-line bg-surface p-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold">{v.id ? `Edit Vehicle: ${v.title}` : "New Vehicle"}</h2>
+            {v.id && v.status === "published" ? (
+              <Link
+                to="/vehicles/$slug"
+                params={{ slug: v.slug }}
+                className="mt-1 inline-block text-xs text-accent underline"
+              >
+                Preview live vehicle page →
+              </Link>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null);
+              setFeedback(null);
+            }}
+            className="text-sm underline"
+          >
+            Back to fleet
+          </button>
         </div>
-        {msg && <p className="mb-4 text-sm text-accent font-medium">{msg}</p>}
 
-        <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <FeedbackBanner feedback={feedback} />
+
+        <form key={v.id || "new"} onSubmit={handleSave} className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Title</label>
-            <input name="title" defaultValue={v.title} required className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Vehicle Name (Title) *</label>
+            <input
+              name="title"
+              value={titleValue}
+              onChange={(e) => handleTitleChange(e.target.value)}
+              required
+              maxLength={120}
+              placeholder="e.g. Mercedes-Benz S-Class"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
           </div>
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Slug</label>
-            <input name="slug" defaultValue={v.slug} required placeholder="e.g. mercedes-s-class" className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">URL Slug *</label>
+            <input
+              name="slug"
+              value={slugValue}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setSlugValue(e.target.value);
+              }}
+              required
+              maxLength={80}
+              placeholder="e.g. mercedes-s-class"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm font-mono"
+            />
           </div>
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Category</label>
-            <input name="category" defaultValue={v.category || ""} className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Manufacturer</label>
+            <input
+              name="manufacturer"
+              defaultValue={v.manufacturer || ""}
+              maxLength={80}
+              placeholder="e.g. Mercedes-Benz"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
           </div>
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Status</label>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Model</label>
+            <input
+              name="model"
+              defaultValue={v.model || ""}
+              maxLength={80}
+              placeholder="e.g. S 450 4MATIC"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Category</label>
+            <input
+              name="category"
+              defaultValue={v.category || ""}
+              maxLength={40}
+              placeholder="e.g. Luxury Sedan, SUV"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Daily Rental Rate (INR ₹)</label>
+            <input
+              name="dailyRateInr"
+              type="text"
+              inputMode="decimal"
+              defaultValue={v.daily_rate_inr ?? ""}
+              placeholder="e.g. 2500 or 5000"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Publish Status</label>
             <select name="status" defaultValue={v.status} className="w-full rounded-control border border-line bg-bg p-2 text-sm">
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-              <option value="archived">Archived</option>
+              <option value="draft">Draft (hidden from public)</option>
+              <option value="published">Published (live on website)</option>
+              <option value="archived">Archived (hidden from public)</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Availability</label>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Availability</label>
             <select name="availability" defaultValue={v.availability} className="w-full rounded-control border border-line bg-bg p-2 text-sm">
               <option value="available">Available</option>
               <option value="unavailable">Unavailable</option>
@@ -306,15 +554,7 @@ function VehiclesTab() {
             </select>
           </div>
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Daily Rate (in cents/minor, e.g. 15000 = $150.00)</label>
-            <input name="dailyRateMinor" type="number" defaultValue={v.daily_rate_minor ?? ""} className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Currency Code</label>
-            <input name="currencyCode" defaultValue={v.currency_code || ""} placeholder="e.g. USD" className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Transmission</label>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Transmission</label>
             <select name="transmission" defaultValue={v.transmission || ""} className="w-full rounded-control border border-line bg-bg p-2 text-sm">
               <option value="">Unspecified</option>
               <option value="automatic">Automatic</option>
@@ -322,76 +562,180 @@ function VehiclesTab() {
             </select>
           </div>
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Seats</label>
-            <input name="seats" type="number" defaultValue={v.seats ?? ""} className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Fuel Type</label>
+            <input
+              name="fuel"
+              defaultValue={v.fuel || ""}
+              maxLength={40}
+              placeholder="e.g. Petrol, Diesel, Hybrid, Electric"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
           </div>
           <div>
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Model Year</label>
-            <input name="modelYear" type="number" defaultValue={v.model_year ?? ""} className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Seating Capacity</label>
+            <input
+              name="seats"
+              type="number"
+              min={1}
+              max={60}
+              defaultValue={v.seats ?? ""}
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Model Year</label>
+            <input
+              name="modelYear"
+              type="number"
+              min={1980}
+              max={2100}
+              defaultValue={v.model_year ?? ""}
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Summary</label>
-            <input name="summary" defaultValue={v.summary} className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Availability Note (optional)</label>
+            <input
+              name="availabilityNote"
+              defaultValue={v.availability_note || ""}
+              maxLength={300}
+              placeholder="e.g. Chauffeur included for city bookings"
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-xs uppercase text-muted font-medium mb-1">Description</label>
-            <textarea name="description" rows={4} defaultValue={v.description} className="w-full rounded-control border border-line bg-bg p-2 text-sm" />
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Summary</label>
+            <input
+              name="summary"
+              defaultValue={v.summary}
+              maxLength={300}
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
           </div>
           <div className="md:col-span-2">
-            <button type="submit" disabled={saving} className="bg-accent text-accent-fg px-5 py-2 rounded-control text-sm font-medium">
-              {saving ? "Saving..." : "Save Vehicle"}
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Description</label>
+            <textarea
+              name="description"
+              rows={4}
+              defaultValue={v.description}
+              maxLength={20000}
+              className="w-full rounded-control border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-control bg-accent px-5 py-2 text-sm font-medium text-accent-fg disabled:opacity-60"
+            >
+              {saving ? "Saving..." : v.id ? "Save Changes" : "Create Vehicle"}
             </button>
           </div>
         </form>
 
-        {v.id && (
-          <div className="mt-8 border-t border-line pt-6">
-            <h3 className="font-bold text-lg mb-4">Images</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-              {selectedVehicle.images.map((img: any, idx: number) => (
-                <div key={img.id} className="border border-line rounded-card overflow-hidden bg-bg relative flex flex-col justify-between">
-                  <img src={img.url || ""} alt={img.alt} className="w-full h-32 object-cover" />
-                  <div className="p-2 flex justify-between items-center bg-surface border-t border-line text-xs">
-                    <div className="space-x-1">
-                      {idx > 0 && (
-                        <button onClick={() => handleMoveImg(idx, "up")} className="underline">←</button>
+        <div className="mt-8 border-t border-line pt-6">
+          <h3 className="mb-2 text-lg font-bold">Vehicle Photos</h3>
+          {!v.id ? (
+            <p className="text-sm text-muted">Create and save the vehicle above first, then upload photos here.</p>
+          ) : (
+            <>
+              {selectedVehicle.images.length > 0 ? (
+                <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+                  {selectedVehicle.images.map((img, idx) => (
+                    <div
+                      key={img.id}
+                      className="relative flex flex-col justify-between overflow-hidden rounded-card border border-line bg-bg"
+                    >
+                      {img.url ? (
+                        <img src={img.url} alt={img.alt} className="h-32 w-full object-cover" />
+                      ) : (
+                        <div className="flex h-32 items-center justify-center p-2 text-center text-xs text-muted">
+                          Stored key: {img.storage_key}
+                        </div>
                       )}
-                      {idx < selectedVehicle.images.length - 1 && (
-                        <button onClick={() => handleMoveImg(idx, "down")} className="underline">→</button>
-                      )}
+                      {idx === 0 ? (
+                        <span className="absolute left-2 top-2 rounded bg-bg/85 px-1.5 py-0.5 text-[10px] font-semibold uppercase">
+                          Cover
+                        </span>
+                      ) : null}
+                      <div className="flex items-center justify-between border-t border-line bg-surface p-2 text-xs">
+                        <div className="space-x-2">
+                          {idx > 0 ? (
+                            <button type="button" onClick={() => handleMoveImg(idx, "up")} className="underline" title="Move left">
+                              ←
+                            </button>
+                          ) : null}
+                          {idx < selectedVehicle.images.length - 1 ? (
+                            <button type="button" onClick={() => handleMoveImg(idx, "down")} className="underline" title="Move right">
+                              →
+                            </button>
+                          ) : null}
+                        </div>
+                        {confirmDeleteImgId === img.id ? (
+                          <div className="space-x-2">
+                            <button type="button" onClick={() => handleDeleteImg(img.id)} className="font-semibold text-danger underline">
+                              Confirm
+                            </button>
+                            <button type="button" onClick={() => setConfirmDeleteImgId(null)} className="underline">
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button type="button" onClick={() => setConfirmDeleteImgId(img.id)} className="text-danger underline">
+                            Delete
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <button onClick={() => handleDeleteImg(img.id)} className="text-danger underline">Delete</button>
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <div>
-              <label className="block text-xs uppercase text-muted font-medium mb-1">Upload New Image</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} className="text-sm" />
-            </div>
-          </div>
-        )}
+              ) : (
+                <p className="mb-4 text-sm text-muted">No photos uploaded yet.</p>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-medium uppercase text-muted">
+                  Upload Photos (JPEG, PNG, WebP · max 5 MB each)
+                </label>
+                <input
+                  type="file"
+                  multiple
+                  disabled={uploading}
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageUpload}
+                  className="text-sm"
+                />
+                {uploading ? <p className="mt-2 text-xs text-muted">Uploading photos...</p> : null}
+              </div>
+            </>
+          )}
+        </div>
       </section>
     );
   }
 
   return (
     <section>
-      <div className="flex justify-between items-center mb-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold">Vehicle Fleet</h2>
-        <button onClick={() => openEdit()} className="bg-accent text-accent-fg px-4 py-2 rounded-control text-sm font-medium">
+        <button
+          type="button"
+          onClick={() => openEdit()}
+          className="rounded-control bg-accent px-4 py-2 text-sm font-medium text-accent-fg"
+        >
           + Add Vehicle
         </button>
       </div>
+      <FeedbackBanner feedback={feedback} />
       {loading ? (
         <div className="h-24 animate-pulse rounded-card bg-line" />
       ) : (
-        <div className="border border-line rounded-card overflow-hidden bg-surface">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-bg text-muted border-b border-line text-xs uppercase">
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="border-b border-line bg-bg text-xs uppercase text-muted">
               <tr>
-                <th className="p-3">Title</th>
+                <th className="p-3">Vehicle</th>
                 <th className="p-3">Category</th>
+                <th className="p-3">Daily Rate (INR)</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Availability</th>
                 <th className="p-3 text-right">Actions</th>
@@ -400,19 +744,70 @@ function VehiclesTab() {
             <tbody>
               {vehicles.map((vh) => (
                 <tr key={vh.id} className="border-b border-line last:border-0 hover:bg-bg/50">
-                  <td className="p-3 font-medium">{vh.title}</td>
+                  <td className="p-3">
+                    <div className="flex items-center gap-3">
+                      {vh.cover_image_url ? (
+                        <img
+                          src={vh.cover_image_url}
+                          alt={vh.title}
+                          className="h-10 w-14 shrink-0 rounded border border-line object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded border border-line bg-bg text-[10px] text-muted">
+                          {vh.image_count > 0 ? `${vh.image_count} img` : "No img"}
+                        </div>
+                      )}
+                      <div>
+                        <p className="font-medium">{vh.title}</p>
+                        {vh.manufacturer || vh.model ? (
+                          <p className="text-xs text-muted">
+                            {[vh.manufacturer, vh.model].filter(Boolean).join(" ")}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </td>
                   <td className="p-3">{vh.category || "—"}</td>
-                  <td className="p-3"><span className="capitalize text-xs font-semibold">{vh.status}</span></td>
-                  <td className="p-3"><span className="capitalize text-xs">{vh.availability}</span></td>
-                  <td className="p-3 text-right space-x-2">
-                    <button onClick={() => openEdit(vh.id)} className="text-accent underline text-xs">Edit</button>
-                    <button onClick={() => handleDelete(vh.id)} className="text-danger underline text-xs">Delete</button>
+                  <td className="p-3 tabular-nums">{vh.daily_rate_label || "—"}</td>
+                  <td className="p-3">
+                    <span className="text-xs font-semibold capitalize">{vh.status}</span>
+                  </td>
+                  <td className="p-3">
+                    <span className="text-xs capitalize">{vh.availability.replace("_", " ")}</span>
+                  </td>
+                  <td className="p-3 text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-3 text-xs">
+                      {vh.status === "published" ? (
+                        <Link to="/vehicles/$slug" params={{ slug: vh.slug }} className="underline">
+                          Preview
+                        </Link>
+                      ) : null}
+                      <button type="button" onClick={() => openEdit(vh.id)} className="text-accent underline">
+                        Edit
+                      </button>
+                      {confirmDeleteId === vh.id ? (
+                        <>
+                          <button type="button" onClick={() => handleDelete(vh.id)} className="font-semibold text-danger underline">
+                            Confirm delete
+                          </button>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)} className="underline">
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmDeleteId(vh.id)} className="text-danger underline">
+                          Delete
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
               {vehicles.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-muted">No vehicles found.</td>
+                  <td colSpan={6} className="p-6 text-center text-muted">
+                    No vehicles found.
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -424,17 +819,20 @@ function VehiclesTab() {
 }
 
 // --- ENQUIRIES TAB ---
-function EnquiriesTab() {
-  const [enquiries, setEnquiries] = useState<any[]>([]);
+type EnquiryRow = Awaited<ReturnType<typeof adminListEnquiries>>[number];
+
+function EnquiriesTab({ onMutate }: { onMutate: () => Promise<void> }) {
+  const [enquiries, setEnquiries] = useState<EnquiryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<Feedback>(null);
 
   const loadEnquiries = async () => {
     setLoading(true);
     try {
       const data = await adminListEnquiries();
       setEnquiries(data);
-    } catch (e: any) {
-      alert(e.message);
+    } catch (e) {
+      setFeedback({ type: "error", text: e instanceof Error ? e.message : "Failed to load enquiries." });
     } finally {
       setLoading(false);
     }
@@ -445,50 +843,69 @@ function EnquiriesTab() {
   }, []);
 
   const handleStatusChange = async (id: string, status: string) => {
+    setFeedback(null);
     try {
       await adminUpdateEnquiryStatus({ data: { id, status } });
-      loadEnquiries();
-    } catch (e: any) {
-      alert(e.message);
+      await loadEnquiries();
+      await onMutate();
+      setFeedback({ type: "success", text: "Enquiry status updated." });
+    } catch (e) {
+      setFeedback({ type: "error", text: e instanceof Error ? e.message : "Failed to update enquiry status." });
     }
   };
 
   return (
     <section>
-      <h2 className="text-xl font-bold mb-6">Booking Enquiries</h2>
+      <h2 className="mb-6 text-xl font-bold">Booking Enquiries</h2>
+      <FeedbackBanner feedback={feedback} />
       {loading ? (
         <div className="h-24 animate-pulse rounded-card bg-line" />
       ) : (
-        <div className="border border-line rounded-card overflow-hidden bg-surface">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-bg text-muted border-b border-line text-xs uppercase">
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="border-b border-line bg-bg text-xs uppercase text-muted">
               <tr>
                 <th className="p-3">Contact</th>
-                <th className="p-3">Vehicle</th>
+                <th className="p-3">Vehicle & Dates</th>
                 <th className="p-3">Message</th>
                 <th className="p-3">Status</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3 text-right">Update</th>
               </tr>
             </thead>
             <tbody>
               {enquiries.map((eq) => (
-                <tr key={eq.id} className="border-b border-line last:border-0 hover:bg-bg/50">
+                <tr key={eq.id} className="border-b border-line align-top last:border-0 hover:bg-bg/50">
                   <td className="p-3">
                     <p className="font-medium">{eq.contact_name}</p>
-                    <p className="text-xs text-muted">{eq.phone} | {eq.email || "No email"}</p>
+                    <p className="text-xs text-muted">{eq.phone}</p>
+                    <p className="text-xs text-muted">{eq.email || "No email"}</p>
                   </td>
-                  <td className="p-3">{eq.vehicle_title || "General Enquiry"}</td>
-                  <td className="p-3 max-w-xs truncate text-xs">{eq.message}</td>
                   <td className="p-3">
-                    <span className={`text-xs px-2 py-1 rounded font-semibold ${eq.status === 'new' ? 'bg-accent/20 text-accent' : 'bg-line text-ink'}`}>
-                      {eq.status}
+                    <p className="font-medium">{eq.vehicle_title || "General Enquiry"}</p>
+                    {eq.start_on || eq.end_on ? (
+                      <p className="mt-1 text-xs tabular-nums text-muted">
+                        {eq.start_on || "?"} → {eq.end_on || "?"}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted">No dates specified</p>
+                    )}
+                  </td>
+                  <td className="max-w-sm whitespace-pre-wrap p-3 text-xs">{eq.message}</td>
+                  <td className="p-3">
+                    <span
+                      className={`rounded px-2 py-1 text-xs font-semibold ${
+                        eq.status === "new" ? "bg-accent/20 text-accent" : "bg-line text-ink"
+                      }`}
+                    >
+                      {eq.status.replace("_", " ")}
                     </span>
                   </td>
                   <td className="p-3 text-right">
                     <select
+                      aria-label={`Status for ${eq.contact_name}`}
                       value={eq.status}
                       onChange={(e) => handleStatusChange(eq.id, e.target.value)}
-                      className="text-xs rounded-control border border-line bg-bg p-1"
+                      className="rounded-control border border-line bg-bg p-1.5 text-xs"
                     >
                       <option value="new">New</option>
                       <option value="in_progress">In Progress</option>
@@ -499,7 +916,9 @@ function EnquiriesTab() {
               ))}
               {enquiries.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-muted">No booking enquiries received yet.</td>
+                  <td colSpan={5} className="p-6 text-center text-muted">
+                    No booking enquiries received yet.
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -511,264 +930,856 @@ function EnquiriesTab() {
 }
 
 // --- POSTS TAB ---
-function PostsTab() {
-  const [posts, setPosts] = useState<any[]>([]);
-  const [editingPost, setEditingPost] = useState<any | null>(null);
+type PostRow = Awaited<ReturnType<typeof adminListPosts>>[number];
+
+function PostsTab({ onMutate }: { onMutate: () => Promise<void> }) {
+  const [posts, setPosts] = useState<PostRow[]>([]);
+  const [editingPost, setEditingPost] = useState<Partial<PostRow> | null>(null);
+  const [titleVal, setTitleVal] = useState("");
+  const [slugVal, setSlugVal] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
 
   const loadPosts = async () => {
-    const data = await adminListPosts();
-    setPosts(data);
-  };
-
-  useEffect(() => { loadPosts(); }, []);
-
-  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const data: any = { id: editingPost?.id };
-    form.forEach((value, key) => (data[key] = value));
+    setLoading(true);
     try {
-      await adminSavePost({ data });
-      setEditingPost(null);
-      loadPosts();
-    } catch (err: any) { alert(err.message); }
+      const data = await adminListPosts();
+      setPosts(data);
+    } catch (e) {
+      setFeedback({ type: "error", text: e instanceof Error ? e.message : "Failed to load posts." });
+    } finally {
+      setLoading(false);
+    }
   };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete post?")) return;
-    await adminDeletePost({ data: id });
-    loadPosts();
-  };
-
-  if (editingPost !== null) {
-    return (
-      <section className="bg-surface p-6 rounded-card border border-line">
-        <div className="flex justify-between mb-4"><h3 className="font-bold">Edit Blog Post</h3><button onClick={() => setEditingPost(null)} className="underline text-sm">Cancel</button></div>
-        <form onSubmit={handleSave} className="space-y-4">
-          <input name="title" defaultValue={editingPost.title || ""} placeholder="Post Title" required className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <input name="slug" defaultValue={editingPost.slug || ""} placeholder="post-slug" required className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <textarea name="excerpt" defaultValue={editingPost.excerpt || ""} placeholder="Excerpt" className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <textarea name="bodyMarkdown" rows={8} defaultValue={editingPost.body_markdown || ""} placeholder="Body (Markdown)" className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <select name="status" defaultValue={editingPost.status || "draft"} className="w-full rounded border border-line bg-bg p-2 text-sm">
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-          </select>
-          <button type="submit" className="bg-accent text-accent-fg px-4 py-2 rounded text-sm">Save Post</button>
-        </form>
-      </section>
-    );
-  }
-
-  return (
-    <section>
-      <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Blog Posts</h2><button onClick={() => setEditingPost({})} className="bg-accent text-accent-fg px-4 py-2 rounded text-sm">+ Add Post</button></div>
-      <div className="border border-line rounded-card overflow-hidden bg-surface">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-bg text-muted border-b border-line text-xs uppercase"><tr><th className="p-3">Title</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr></thead>
-          <tbody>
-            {posts.map((p) => (
-              <tr key={p.id} className="border-b border-line">
-                <td className="p-3 font-medium">{p.title}</td>
-                <td className="p-3"><span className="capitalize text-xs">{p.status}</span></td>
-                <td className="p-3 text-right space-x-2">
-                  <button onClick={() => setEditingPost(p)} className="text-accent underline text-xs">Edit</button>
-                  <button onClick={() => handleDelete(p.id)} className="text-danger underline text-xs">Delete</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-// --- FAQS TAB ---
-function FaqsTab() {
-  const [faqs, setFaqs] = useState<any[]>([]);
-  const [editingFaq, setEditingFaq] = useState<any | null>(null);
-
-  const loadFaqs = async () => { const data = await adminListFaqs(); setFaqs(data); };
-  useEffect(() => { loadFaqs(); }, []);
-
-  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const data: any = { id: editingFaq?.id };
-    form.forEach((v, k) => (data[k] = v));
-    try { await adminSaveFaq({ data }); setEditingFaq(null); loadFaqs(); } catch (err: any) { alert(err.message); }
-  };
-
-  const handleDelete = async (id: string) => { if (confirm("Delete FAQ?")) { await adminDeleteFaq({ data: id }); loadFaqs(); } };
-
-  if (editingFaq !== null) {
-    return (
-      <section className="bg-surface p-6 rounded-card border border-line">
-        <div className="flex justify-between mb-4"><h3 className="font-bold">Edit FAQ</h3><button onClick={() => setEditingFaq(null)} className="underline text-sm">Cancel</button></div>
-        <form onSubmit={handleSave} className="space-y-4">
-          <input name="question" defaultValue={editingFaq.question || ""} placeholder="Question" required className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <textarea name="answer" rows={4} defaultValue={editingFaq.answer || ""} placeholder="Answer" required className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <select name="status" defaultValue={editingFaq.status || "draft"} className="w-full rounded border border-line bg-bg p-2 text-sm">
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-          </select>
-          <button type="submit" className="bg-accent text-accent-fg px-4 py-2 rounded text-sm">Save FAQ</button>
-        </form>
-      </section>
-    );
-  }
-
-  return (
-    <section>
-      <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">FAQs</h2><button onClick={() => setEditingFaq({})} className="bg-accent text-accent-fg px-4 py-2 rounded text-sm">+ Add FAQ</button></div>
-      <div className="border border-line rounded-card bg-surface overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-bg text-muted border-b border-line text-xs uppercase"><tr><th className="p-3">Question</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr></thead>
-          <tbody>
-            {faqs.map((f) => (
-              <tr key={f.id} className="border-b border-line">
-                <td className="p-3 font-medium">{f.question}</td>
-                <td className="p-3"><span className="capitalize text-xs">{f.status}</span></td>
-                <td className="p-3 text-right space-x-2">
-                  <button onClick={() => setEditingFaq(f)} className="text-accent underline text-xs">Edit</button>
-                  <button onClick={() => handleDelete(f.id)} className="text-danger underline text-xs">Delete</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-// --- TESTIMONIALS TAB ---
-function TestimonialsTab() {
-  const [items, setItems] = useState<any[]>([]);
-  const [editingItem, setEditingItem] = useState<any | null>(null);
-
-  const loadItems = async () => { const data = await adminListTestimonials(); setItems(data); };
-  useEffect(() => { loadItems(); }, []);
-
-  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const data: any = { id: editingItem?.id };
-    form.forEach((v, k) => (data[k] = v));
-    try { await adminSaveTestimonial({ data }); setEditingItem(null); loadItems(); } catch (err: any) { alert(err.message); }
-  };
-
-  const handleDelete = async (id: string) => { if (confirm("Delete testimonial?")) { await adminDeleteTestimonial({ data: id }); loadItems(); } };
-
-  if (editingItem !== null) {
-    return (
-      <section className="bg-surface p-6 rounded-card border border-line">
-        <div className="flex justify-between mb-4"><h3 className="font-bold">Edit Testimonial</h3><button onClick={() => setEditingItem(null)} className="underline text-sm">Cancel</button></div>
-        <form onSubmit={handleSave} className="space-y-4">
-          <input name="authorName" defaultValue={editingItem.author_name || ""} placeholder="Author Name" required className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <textarea name="quote" rows={3} defaultValue={editingItem.quote || ""} placeholder="Quote" required className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <input name="attribution" defaultValue={editingItem.attribution || ""} placeholder="Attribution / Role (optional)" className="w-full rounded border border-line bg-bg p-2 text-sm" />
-          <select name="status" defaultValue={editingItem.status || "draft"} className="w-full rounded border border-line bg-bg p-2 text-sm">
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-          </select>
-          <button type="submit" className="bg-accent text-accent-fg px-4 py-2 rounded text-sm">Save Testimonial</button>
-        </form>
-      </section>
-    );
-  }
-
-  return (
-    <section>
-      <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Testimonials</h2><button onClick={() => setEditingItem({})} className="bg-accent text-accent-fg px-4 py-2 rounded text-sm">+ Add Testimonial</button></div>
-      <div className="border border-line rounded-card bg-surface overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-bg text-muted border-b border-line text-xs uppercase"><tr><th className="p-3">Author</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr></thead>
-          <tbody>
-            {items.map((t) => (
-              <tr key={t.id} className="border-b border-line">
-                <td className="p-3 font-medium">{t.author_name}</td>
-                <td className="p-3"><span className="capitalize text-xs">{t.status}</span></td>
-                <td className="p-3 text-right space-x-2">
-                  <button onClick={() => setEditingItem(t)} className="text-accent underline text-xs">Edit</button>
-                  <button onClick={() => handleDelete(t.id)} className="text-danger underline text-xs">Delete</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-// --- SETTINGS TAB ---
-function SettingsTab({ role }: { role: string }) {
-  const [settings, setSettings] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    adminGetSettings().then(setSettings).catch((err) => alert(err.message));
+    loadPosts();
   }, []);
+
+  const openPost = (post?: PostRow) => {
+    setFeedback(null);
+    if (post) {
+      setEditingPost(post);
+      setTitleVal(post.title);
+      setSlugVal(post.slug);
+      setSlugTouched(true);
+    } else {
+      setEditingPost({});
+      setTitleVal("");
+      setSlugVal("");
+      setSlugTouched(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSaving(true);
-    setMsg(null);
+    setFeedback(null);
     const form = new FormData(e.currentTarget);
-    const data: Record<string, string> = {};
-    form.forEach((v, k) => (data[k] = String(v)));
+    const data: Record<string, unknown> = { id: editingPost?.id || undefined };
+    form.forEach((value, key) => {
+      data[key] = typeof value === "string" ? value : "";
+    });
     try {
-      await adminSaveSettings({ data });
-      setMsg("Settings saved successfully.");
-    } catch (err: any) {
-      setMsg(err.message || "Failed to save settings.");
+      await adminSavePost({ data });
+      setEditingPost(null);
+      await loadPosts();
+      await onMutate();
+      setFeedback({ type: "success", text: "Blog post saved." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to save post." });
     } finally {
       setSaving(false);
     }
   };
 
+  const handleDelete = async (id: string) => {
+    setFeedback(null);
+    try {
+      await adminDeletePost({ data: id });
+      setConfirmDeleteId(null);
+      await loadPosts();
+      await onMutate();
+      setFeedback({ type: "success", text: "Blog post deleted." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to delete post." });
+    }
+  };
+
+  if (editingPost !== null) {
+    return (
+      <section className="rounded-card border border-line bg-surface p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-bold">{editingPost.id ? "Edit Blog Post" : "New Blog Post"}</h3>
+          <button type="button" onClick={() => setEditingPost(null)} className="text-sm underline">
+            Cancel
+          </button>
+        </div>
+        <FeedbackBanner feedback={feedback} />
+        <form key={editingPost.id || "new"} onSubmit={handleSave} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Title *</label>
+            <input
+              name="title"
+              value={titleVal}
+              onChange={(e) => {
+                setTitleVal(e.target.value);
+                if (!slugTouched && !editingPost.id) setSlugVal(slugifyTitle(e.target.value));
+              }}
+              placeholder="Post Title"
+              required
+              maxLength={140}
+              className="w-full rounded border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Slug *</label>
+            <input
+              name="slug"
+              value={slugVal}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setSlugVal(e.target.value);
+              }}
+              placeholder="post-slug"
+              required
+              maxLength={80}
+              className="w-full rounded border border-line bg-bg p-2 font-mono text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Excerpt</label>
+            <textarea
+              name="excerpt"
+              defaultValue={editingPost.excerpt || ""}
+              maxLength={300}
+              placeholder="Short summary for the journal list"
+              className="w-full rounded border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">Body</label>
+            <textarea
+              name="bodyMarkdown"
+              rows={8}
+              defaultValue={editingPost.body_markdown || ""}
+              placeholder="Article content"
+              className="w-full rounded border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium uppercase text-muted">SEO Meta Title (optional, max 70)</label>
+              <input
+                name="metaTitle"
+                defaultValue={editingPost.meta_title || ""}
+                maxLength={70}
+                className="w-full rounded border border-line bg-bg p-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium uppercase text-muted">Status</label>
+              <select name="status" defaultValue={editingPost.status || "draft"} className="w-full rounded border border-line bg-bg p-2 text-sm">
+                <option value="draft">Draft</option>
+                <option value="published">Published</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase text-muted">SEO Meta Description (optional, max 160)</label>
+            <input
+              name="metaDescription"
+              defaultValue={editingPost.meta_description || ""}
+              maxLength={160}
+              className="w-full rounded border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save Post"}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
   return (
-    <section className="bg-surface p-6 rounded-card border border-line max-w-2xl">
-      <h2 className="text-xl font-bold mb-4">Site Settings</h2>
-      {msg && <p className="mb-4 text-sm text-accent font-medium">{msg}</p>}
+    <section>
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-xl font-bold">Blog Posts</h2>
+        <button type="button" onClick={() => openPost()} className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-fg">
+          + Add Post
+        </button>
+      </div>
+      <FeedbackBanner feedback={feedback} />
+      {loading ? (
+        <div className="h-24 animate-pulse rounded-card bg-line" />
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full min-w-[480px] text-left text-sm">
+            <thead className="border-b border-line bg-bg text-xs uppercase text-muted">
+              <tr>
+                <th className="p-3">Title</th>
+                <th className="p-3">Status</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {posts.map((p) => (
+                <tr key={p.id} className="border-b border-line last:border-0">
+                  <td className="p-3 font-medium">{p.title}</td>
+                  <td className="p-3">
+                    <span className="text-xs capitalize">{p.status}</span>
+                  </td>
+                  <td className="p-3 text-right text-xs">
+                    <div className="inline-flex gap-3">
+                      {p.status === "published" ? (
+                        <Link to="/blog/$slug" params={{ slug: p.slug }} className="underline">
+                          View
+                        </Link>
+                      ) : null}
+                      <button type="button" onClick={() => openPost(p)} className="text-accent underline">
+                        Edit
+                      </button>
+                      {confirmDeleteId === p.id ? (
+                        <>
+                          <button type="button" onClick={() => handleDelete(p.id)} className="font-semibold text-danger underline">
+                            Confirm
+                          </button>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)} className="underline">
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmDeleteId(p.id)} className="text-danger underline">
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {posts.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="p-6 text-center text-muted">
+                    No blog posts yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// --- FAQS TAB ---
+type FaqRow = Awaited<ReturnType<typeof adminListFaqs>>[number];
+
+function FaqsTab({ onMutate }: { onMutate: () => Promise<void> }) {
+  const [faqs, setFaqs] = useState<FaqRow[]>([]);
+  const [editingFaq, setEditingFaq] = useState<Partial<FaqRow> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  const loadFaqs = async () => {
+    setLoading(true);
+    try {
+      const data = await adminListFaqs();
+      setFaqs(data);
+    } catch (e) {
+      setFeedback({ type: "error", text: e instanceof Error ? e.message : "Failed to load FAQs." });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadFaqs();
+  }, []);
+
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    const form = new FormData(e.currentTarget);
+    const data: Record<string, unknown> = { id: editingFaq?.id || undefined };
+    form.forEach((v, k) => {
+      data[k] = typeof v === "string" ? v : "";
+    });
+    try {
+      await adminSaveFaq({ data });
+      setEditingFaq(null);
+      await loadFaqs();
+      await onMutate();
+      setFeedback({ type: "success", text: "FAQ saved." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to save FAQ." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMove = async (index: number, direction: "up" | "down") => {
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (target < 0 || target >= faqs.length) return;
+    const next = [...faqs];
+    const tmp = next[index];
+    next[index] = next[target];
+    next[target] = tmp;
+    setFeedback(null);
+    try {
+      await adminReorderFaqs({ data: { faqIds: next.map((f) => f.id) } });
+      await loadFaqs();
+      await onMutate();
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to reorder FAQs." });
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setFeedback(null);
+    try {
+      await adminDeleteFaq({ data: id });
+      setConfirmDeleteId(null);
+      await loadFaqs();
+      await onMutate();
+      setFeedback({ type: "success", text: "FAQ deleted." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to delete FAQ." });
+    }
+  };
+
+  if (editingFaq !== null) {
+    return (
+      <section className="rounded-card border border-line bg-surface p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-bold">{editingFaq.id ? "Edit FAQ" : "New FAQ"}</h3>
+          <button type="button" onClick={() => setEditingFaq(null)} className="text-sm underline">
+            Cancel
+          </button>
+        </div>
+        <FeedbackBanner feedback={feedback} />
+        <form key={editingFaq.id || "new"} onSubmit={handleSave} className="space-y-4">
+          <input
+            name="question"
+            defaultValue={editingFaq.question || ""}
+            placeholder="Question (min 5 characters)"
+            required
+            minLength={5}
+            maxLength={200}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
+          <textarea
+            name="answer"
+            rows={4}
+            defaultValue={editingFaq.answer || ""}
+            placeholder="Answer (min 5 characters)"
+            required
+            minLength={5}
+            maxLength={4000}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <select name="status" defaultValue={editingFaq.status || "draft"} className="w-full rounded border border-line bg-bg p-2 text-sm">
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+            </select>
+            <input
+              name="sortOrder"
+              type="number"
+              defaultValue={editingFaq.sort_order ?? ""}
+              placeholder="Display order (optional)"
+              className="w-full rounded border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save FAQ"}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-xl font-bold">FAQs</h2>
+        <button
+          type="button"
+          onClick={() => {
+            setFeedback(null);
+            setEditingFaq({});
+          }}
+          className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-fg"
+        >
+          + Add FAQ
+        </button>
+      </div>
+      <FeedbackBanner feedback={feedback} />
+      {loading ? (
+        <div className="h-24 animate-pulse rounded-card bg-line" />
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="border-b border-line bg-bg text-xs uppercase text-muted">
+              <tr>
+                <th className="p-3">Order</th>
+                <th className="p-3">Question</th>
+                <th className="p-3">Status</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {faqs.map((f, idx) => (
+                <tr key={f.id} className="border-b border-line last:border-0">
+                  <td className="p-3 text-xs">
+                    <div className="inline-flex gap-2">
+                      {idx > 0 ? (
+                        <button type="button" onClick={() => handleMove(idx, "up")} className="underline" title="Move up">
+                          ↑
+                        </button>
+                      ) : null}
+                      {idx < faqs.length - 1 ? (
+                        <button type="button" onClick={() => handleMove(idx, "down")} className="underline" title="Move down">
+                          ↓
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="p-3 font-medium">{f.question}</td>
+                  <td className="p-3">
+                    <span className="text-xs capitalize">{f.status}</span>
+                  </td>
+                  <td className="p-3 text-right text-xs">
+                    <div className="inline-flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedback(null);
+                          setEditingFaq(f);
+                        }}
+                        className="text-accent underline"
+                      >
+                        Edit
+                      </button>
+                      {confirmDeleteId === f.id ? (
+                        <>
+                          <button type="button" onClick={() => handleDelete(f.id)} className="font-semibold text-danger underline">
+                            Confirm
+                          </button>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)} className="underline">
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmDeleteId(f.id)} className="text-danger underline">
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {faqs.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="p-6 text-center text-muted">
+                    No FAQs yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// --- TESTIMONIALS TAB ---
+type TestimonialRow = Awaited<ReturnType<typeof adminListTestimonials>>[number];
+
+function TestimonialsTab({ onMutate }: { onMutate: () => Promise<void> }) {
+  const [items, setItems] = useState<TestimonialRow[]>([]);
+  const [editingItem, setEditingItem] = useState<Partial<TestimonialRow> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  const loadItems = async () => {
+    setLoading(true);
+    try {
+      const data = await adminListTestimonials();
+      setItems(data);
+    } catch (e) {
+      setFeedback({ type: "error", text: e instanceof Error ? e.message : "Failed to load testimonials." });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadItems();
+  }, []);
+
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    const form = new FormData(e.currentTarget);
+    const data: Record<string, unknown> = { id: editingItem?.id || undefined };
+    form.forEach((v, k) => {
+      data[k] = typeof v === "string" ? v : "";
+    });
+    try {
+      await adminSaveTestimonial({ data });
+      setEditingItem(null);
+      await loadItems();
+      await onMutate();
+      setFeedback({ type: "success", text: "Testimonial saved." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to save testimonial." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMove = async (index: number, direction: "up" | "down") => {
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (target < 0 || target >= items.length) return;
+    const next = [...items];
+    const tmp = next[index];
+    next[index] = next[target];
+    next[target] = tmp;
+    setFeedback(null);
+    try {
+      await adminReorderTestimonials({ data: { testimonialIds: next.map((t) => t.id) } });
+      await loadItems();
+      await onMutate();
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to reorder testimonials." });
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setFeedback(null);
+    try {
+      await adminDeleteTestimonial({ data: id });
+      setConfirmDeleteId(null);
+      await loadItems();
+      await onMutate();
+      setFeedback({ type: "success", text: "Testimonial deleted." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to delete testimonial." });
+    }
+  };
+
+  if (editingItem !== null) {
+    return (
+      <section className="rounded-card border border-line bg-surface p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-bold">{editingItem.id ? "Edit Testimonial" : "New Testimonial"}</h3>
+          <button type="button" onClick={() => setEditingItem(null)} className="text-sm underline">
+            Cancel
+          </button>
+        </div>
+        <FeedbackBanner feedback={feedback} />
+        <form key={editingItem.id || "new"} onSubmit={handleSave} className="space-y-4">
+          <input
+            name="authorName"
+            defaultValue={editingItem.author_name || ""}
+            placeholder="Author Name (2–80 characters)"
+            required
+            minLength={2}
+            maxLength={80}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
+          <textarea
+            name="quote"
+            rows={3}
+            defaultValue={editingItem.quote || ""}
+            placeholder="Quote (10–600 characters)"
+            required
+            minLength={10}
+            maxLength={600}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
+          <input
+            name="attribution"
+            defaultValue={editingItem.attribution || ""}
+            placeholder="Attribution / Role (optional)"
+            maxLength={80}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <select name="status" defaultValue={editingItem.status || "draft"} className="w-full rounded border border-line bg-bg p-2 text-sm">
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+            </select>
+            <input
+              name="sortOrder"
+              type="number"
+              defaultValue={editingItem.sort_order ?? ""}
+              placeholder="Display order (optional)"
+              className="w-full rounded border border-line bg-bg p-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save Testimonial"}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-xl font-bold">Testimonials</h2>
+        <button
+          type="button"
+          onClick={() => {
+            setFeedback(null);
+            setEditingItem({});
+          }}
+          className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-fg"
+        >
+          + Add Testimonial
+        </button>
+      </div>
+      <FeedbackBanner feedback={feedback} />
+      {loading ? (
+        <div className="h-24 animate-pulse rounded-card bg-line" />
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="border-b border-line bg-bg text-xs uppercase text-muted">
+              <tr>
+                <th className="p-3">Order</th>
+                <th className="p-3">Author</th>
+                <th className="p-3">Status</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((t, idx) => (
+                <tr key={t.id} className="border-b border-line last:border-0">
+                  <td className="p-3 text-xs">
+                    <div className="inline-flex gap-2">
+                      {idx > 0 ? (
+                        <button type="button" onClick={() => handleMove(idx, "up")} className="underline" title="Move up">
+                          ↑
+                        </button>
+                      ) : null}
+                      {idx < items.length - 1 ? (
+                        <button type="button" onClick={() => handleMove(idx, "down")} className="underline" title="Move down">
+                          ↓
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="p-3 font-medium">{t.author_name}</td>
+                  <td className="p-3">
+                    <span className="text-xs capitalize">{t.status}</span>
+                  </td>
+                  <td className="p-3 text-right text-xs">
+                    <div className="inline-flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedback(null);
+                          setEditingItem(t);
+                        }}
+                        className="text-accent underline"
+                      >
+                        Edit
+                      </button>
+                      {confirmDeleteId === t.id ? (
+                        <>
+                          <button type="button" onClick={() => handleDelete(t.id)} className="font-semibold text-danger underline">
+                            Confirm
+                          </button>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)} className="underline">
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmDeleteId(t.id)} className="text-danger underline">
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {items.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="p-6 text-center text-muted">
+                    No testimonials yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// --- SETTINGS TAB ---
+function SettingsTab({ role, onMutate }: { role: string; onMutate: () => Promise<void> }) {
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    adminGetSettings()
+      .then((data) => setSettings(data))
+      .catch((err) => setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to load settings." }))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const updateField = (key: string, value: string) => {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await adminSaveSettings({ data: settings });
+      await onMutate();
+      setFeedback({ type: "success", text: "Settings saved and published to the website." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to save settings." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="h-48 max-w-2xl animate-pulse rounded-card bg-line" />;
+  }
+
+  return (
+    <section className="max-w-2xl rounded-card border border-line bg-surface p-6">
+      <h2 className="mb-4 text-xl font-bold">Site Settings</h2>
+      <FeedbackBanner feedback={feedback} />
       <form onSubmit={handleSave} className="space-y-4">
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">WhatsApp Business Number (E.164, e.g. +14155552671)</label>
-          <input name="whatsapp_e164" defaultValue={settings.whatsapp_e164 || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">
+            WhatsApp Business Number (E.164, e.g. +919876543210)
+          </label>
+          <input
+            name="whatsapp_e164"
+            value={settings.whatsapp_e164 ?? ""}
+            onChange={(e) => updateField("whatsapp_e164", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">Public Email</label>
-          <input name="public_email" defaultValue={settings.public_email || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">Public Email</label>
+          <input
+            name="public_email"
+            type="email"
+            value={settings.public_email ?? ""}
+            onChange={(e) => updateField("public_email", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">Public Phone</label>
-          <input name="public_phone" defaultValue={settings.public_phone || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">Public Phone</label>
+          <input
+            name="public_phone"
+            value={settings.public_phone ?? ""}
+            onChange={(e) => updateField("public_phone", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">Address</label>
-          <textarea name="address" rows={2} defaultValue={settings.address || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">Address</label>
+          <textarea
+            name="address"
+            rows={2}
+            value={settings.address ?? ""}
+            onChange={(e) => updateField("address", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">Instagram URL</label>
-          <input name="instagram_url" defaultValue={settings.instagram_url || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">
+            Instagram URL (https:// — overrides default when set)
+          </label>
+          <input
+            name="instagram_url"
+            type="url"
+            value={settings.instagram_url ?? ""}
+            onChange={(e) => updateField("instagram_url", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">Facebook URL</label>
-          <input name="facebook_url" defaultValue={settings.facebook_url || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">
+            Facebook URL (https:// — overrides default when set)
+          </label>
+          <input
+            name="facebook_url"
+            type="url"
+            value={settings.facebook_url ?? ""}
+            onChange={(e) => updateField("facebook_url", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">X / Twitter URL</label>
-          <input name="x_url" defaultValue={settings.x_url || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">X / Twitter URL (https://)</label>
+          <input
+            name="x_url"
+            type="url"
+            value={settings.x_url ?? ""}
+            onChange={(e) => updateField("x_url", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
         <div>
-          <label className="block text-xs uppercase text-muted font-medium mb-1">YouTube URL</label>
-          <input name="youtube_url" defaultValue={settings.youtube_url || ""} className="w-full rounded border border-line bg-bg p-2 text-sm" />
+          <label className="mb-1 block text-xs font-medium uppercase text-muted">YouTube URL (https://)</label>
+          <input
+            name="youtube_url"
+            type="url"
+            value={settings.youtube_url ?? ""}
+            onChange={(e) => updateField("youtube_url", e.target.value)}
+            className="w-full rounded border border-line bg-bg p-2 text-sm"
+          />
         </div>
 
         {role === "admin" ? (
-          <button type="submit" disabled={saving} className="bg-accent text-accent-fg px-5 py-2 rounded text-sm font-medium">
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded bg-accent px-5 py-2 text-sm font-medium text-accent-fg disabled:opacity-60"
+          >
             {saving ? "Saving..." : "Save Settings"}
           </button>
         ) : (

@@ -27,9 +27,7 @@ Set production values in Hostinger's environment-variable UI, never in Git.
 - `DATABASE_URL`: connection string for a persistent PostgreSQL database.
 - `BETTER_AUTH_URL`: the final HTTPS domain (for example, `https://your-domain.example`).
 - `BETTER_AUTH_SECRET`: a randomly generated, unique secret (min 32 characters).
-- `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: S3-compatible object storage configuration for vehicle image persistence.
-- `S3_REGION`: optional AWS/S3 region (defaults to `us-east-1` if omitted).
-- `IMAGE_PUBLIC_BASE_URL`: public CDN / bucket URL for uploaded images (e.g. `https://images.your-domain.example`).
+- `BLOB_READ_WRITE_TOKEN`: Vercel Blob read/write token for vehicle image persistence.
 
 `VITE_` values are compiled into browser assets; never put secrets in a `VITE_` variable. Do not copy example placeholders to production.
 
@@ -60,7 +58,7 @@ This command retries deletion for pending storage keys, removing records from th
 ## Launch considerations
 
 1. **Staff accounts:** provision the initial admin user using `scripts/provision-staff.ts` once `DATABASE_URL` is set up.
-2. **S3 object storage:** configure `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `IMAGE_PUBLIC_BASE_URL` to enable vehicle image uploads.
+2. **Vercel Blob storage:** configure `BLOB_READ_WRITE_TOKEN` to enable vehicle image uploads.
 3. **Backups & retention:** select a database plan with a suitable restore window and automated snapshots.
 4. **Business information:** populate business details (WhatsApp number, phone, email, social links, vehicles) via `/admin`.
 

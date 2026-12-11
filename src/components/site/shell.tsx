@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
-import { BRAND_NAME } from "@/lib/showbizz/brand";
-import { SOCIAL_LINKS } from "@/lib/showbizz/present";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { Menu, X } from "lucide-react";
+import { SocialIconLinks } from "@/components/site/social-icons";
 import { mailtoHref, telHref, type PublicSettings } from "@/lib/showbizz/settings";
 
 const NAV = [
@@ -20,97 +20,181 @@ export function SiteShell({
 }) {
   const phoneHref = telHref(settings?.publicPhone);
   const emailHref = mailtoHref(settings?.publicEmail);
-  const socials = [
-    ...SOCIAL_LINKS,
-    settings?.xUrl ? { href: settings.xUrl, label: "X" } : null,
-    settings?.youtubeUrl ? { href: settings.youtubeUrl, label: "YouTube" } : null,
-  ].filter((item): item is { href: string; label: string } => item !== null);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   return (
-    <div className="flex min-h-screen flex-col text-ink">
+    <div className="flex min-h-screen flex-col bg-[#101214] text-ink">
       <a
         href="#content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:border focus:border-accent focus:bg-surface focus:px-4 focus:py-2 focus:text-sm"
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 border-b border-line bg-[#101214]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3 sm:px-7">
-          <Link to="/" aria-label="Showbizz Cars home" className="inline-flex shrink-0 items-center">
+
+      <header className="sticky top-0 z-40 border-b border-line/90 bg-[#101214]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-5 sm:h-[72px] sm:px-7">
+          {/* Zone 1: Brand mark */}
+          <Link
+            to="/"
+            aria-label="Showbizz Cars home"
+            className="inline-flex shrink-0 items-center transition-opacity duration-200 hover:opacity-85"
+          >
             <img
               src="/showbizz-cars-logo.svg"
               alt="Showbizz Cars"
-              className="block h-auto w-40 object-contain sm:w-44 md:w-48"
+              className="block h-auto w-36 object-contain sm:w-44"
             />
           </Link>
-          <nav aria-label="Primary" className="flex flex-wrap gap-x-1">
-            {NAV.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className="inline-flex min-h-10 items-center rounded-control px-3 text-sm text-[#c0c5cb] transition hover:bg-surface hover:text-ink"
-              >
-                {item.label}
-              </Link>
-            ))}
+
+          {/* Zone 2: Primary single-line navigation */}
+          <nav aria-label="Primary" className="hidden items-center gap-2 md:flex">
+            {NAV.map((item) => {
+              const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  data-active={active ? "true" : "false"}
+                  className="lux-nav-link inline-flex min-h-10 items-center whitespace-nowrap px-3 text-sm font-medium text-[#c0c5cb] transition-colors duration-200 hover:text-ink"
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
+
+          {/* Zone 3: Single primary action + mobile drawer trigger */}
+          <div className="flex shrink-0 items-center gap-3">
+            <Link
+              to="/contact"
+              className="hidden h-10 items-center whitespace-nowrap rounded-control bg-accent px-4 text-xs font-semibold tracking-wide text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98] md:inline-flex"
+            >
+              Send an enquiry
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-site-nav"
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-control border border-line bg-surface/80 text-ink transition-colors duration-200 hover:border-muted md:hidden"
+            >
+              {mobileMenuOpen ? <X size={20} strokeWidth={1.75} /> : <Menu size={20} strokeWidth={1.75} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Fluid mobile navigation drawer */}
+        <div
+          id="mobile-site-nav"
+          className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out md:hidden ${
+            mobileMenuOpen ? "grid-rows-[1fr] border-t border-line opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+          aria-hidden={!mobileMenuOpen}
+        >
+          <div className="overflow-hidden">
+            <nav aria-label="Mobile navigation" className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-4 sm:px-7">
+              {NAV.map((item) => {
+                const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    tabIndex={mobileMenuOpen ? 0 : -1}
+                    className={`flex min-h-12 items-center justify-between rounded-control px-4 text-base transition-colors ${
+                      active ? "bg-surface font-medium text-ink" : "text-[#c0c5cb] hover:bg-surface/60 hover:text-ink"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <span className="text-xs text-muted" aria-hidden="true">→</span>
+                  </Link>
+                );
+              })}
+              <div className="mt-3 border-t border-line/80 pt-4">
+                <SocialIconLinks settings={settings} size="sm" />
+              </div>
+            </nav>
+          </div>
         </div>
       </header>
+
       <main id="content" className="flex-1">
         {children}
       </main>
+
       <footer className="border-t border-line bg-[#101214]">
-        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 sm:px-7 md:grid-cols-3">
-          <div>
-            <Link to="/" aria-label="Showbizz Cars home" className="inline-flex">
-              <img
-                src="/showbizz-cars-logo.svg"
-                alt="Showbizz Cars"
-                className="block h-auto w-40 object-contain"
-                loading="lazy"
-              />
-            </Link>
-            <p className="mt-3 max-w-xs text-sm text-muted">
-              Browse cars, send an enquiry, and hear back from our team to confirm availability and price.
-            </p>
-          </div>
-          <div className="text-sm">
-            <p className="font-medium">Contact</p>
-            {settings?.address ? <p className="mt-2 whitespace-pre-wrap text-muted">{settings.address}</p> : null}
-            {phoneHref && settings?.publicPhone ? (
-              <p className="mt-2">
-                <a className="underline" href={phoneHref}>{settings.publicPhone}</a>
+        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-7">
+          <div className="grid gap-10 md:grid-cols-[1.25fr_1fr_1fr]">
+            <div>
+              <Link to="/" aria-label="Showbizz Cars home" className="inline-flex transition-opacity hover:opacity-85">
+                <img
+                  src="/showbizz-cars-logo.svg"
+                  alt="Showbizz Cars"
+                  className="block h-auto w-40 object-contain"
+                  loading="lazy"
+                />
+              </Link>
+              <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
+                Browse cars, send an enquiry, and hear back from our team to confirm availability and price.
               </p>
-            ) : null}
-            {emailHref && settings?.publicEmail ? (
-              <p className="mt-2">
-                <a className="underline" href={emailHref}>{settings.publicEmail}</a>
-              </p>
-            ) : null}
-            {!settings?.address && !phoneHref && !emailHref ? (
-              <p className="mt-2 text-muted">Phone, email, and address will be added here.</p>
-            ) : null}
-          </div>
-          <div className="text-sm">
-            <p className="font-medium">Follow Showbizz Cars</p>
-            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-              {socials.map((item) => (
-                <li key={item.href}>
-                  <a
-                    className="underline underline-offset-4 hover:text-ink"
-                    href={item.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {item.label}
-                  </a>
+            </div>
+
+            <div className="text-sm">
+              <p className="font-medium text-ink">Contact</p>
+              <div className="mt-3 space-y-2.5">
+                {settings?.address ? <p className="whitespace-pre-wrap text-muted">{settings.address}</p> : null}
+                {phoneHref && settings?.publicPhone ? (
+                  <p>
+                    <a className="text-[#d2d6dc] underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent" href={phoneHref}>
+                      {settings.publicPhone}
+                    </a>
+                  </p>
+                ) : null}
+                {emailHref && settings?.publicEmail ? (
+                  <p>
+                    <a className="text-[#d2d6dc] underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent" href={emailHref}>
+                      {settings.publicEmail}
+                    </a>
+                  </p>
+                ) : null}
+                {!settings?.address && !phoneHref && !emailHref ? (
+                  <p className="text-muted">Phone, email, and address will be added here.</p>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="text-sm">
+              <p className="font-medium text-ink">Follow Showbizz Cars</p>
+              <div className="mt-3">
+                <SocialIconLinks settings={settings} size="sm" />
+              </div>
+              <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-line/70 pt-4 text-sm">
+                <li>
+                  <Link to="/testimonials" className="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent">
+                    Customer reviews
+                  </Link>
                 </li>
-              ))}
-            </ul>
-            <ul className="mt-4 space-y-2">
-              <li><Link to="/testimonials" className="underline">Customer reviews</Link></li>
-              <li><Link to="/login" className="underline">Staff login</Link></li>
-            </ul>
+                <li>
+                  <Link to="/login" className="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent">
+                    Staff login
+                  </Link>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
       </footer>

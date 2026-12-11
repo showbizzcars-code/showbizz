@@ -1,17 +1,31 @@
 /** Public reads. Every statement filters to published rows and omits enquiry fields. */
 
 export const PUBLIC_VEHICLE_LIST_SQL = `
-select id, slug, title, summary, category, seats, model_year, transmission, fuel,
-       daily_rate_minor, currency_code, availability, availability_note
-from vehicle
-where status = 'published'
-order by title asc
+select v.id, v.slug, v.title, v.manufacturer, v.model, v.summary, v.category, v.seats, v.model_year,
+       v.transmission, v.fuel, v.daily_rate_minor, v.currency_code, v.availability, v.availability_note,
+       (
+         select vi.storage_key
+         from vehicle_image vi
+         where vi.vehicle_id = v.id
+         order by vi.sort_order asc, vi.created_at asc
+         limit 1
+       ) as cover_image_key,
+       (
+         select vi.alt
+         from vehicle_image vi
+         where vi.vehicle_id = v.id
+         order by vi.sort_order asc, vi.created_at asc
+         limit 1
+       ) as cover_image_alt
+from vehicle v
+where v.status = 'published'
+order by v.title asc
 limit 100
 `;
 
 export const PUBLIC_VEHICLE_BY_SLUG_SQL = `
-select id, slug, title, summary, description, category, seats, model_year, transmission, fuel,
-       daily_rate_minor, currency_code, availability, availability_note
+select id, slug, title, manufacturer, model, summary, description, category, seats, model_year,
+       transmission, fuel, daily_rate_minor, currency_code, availability, availability_note
 from vehicle
 where status = 'published' and slug = $1
 limit 1

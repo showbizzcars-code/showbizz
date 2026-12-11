@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { submitEnquiry } from "@/lib/showbizz/content";
 
 const control =
-  "mt-2 w-full rounded-control border border-line bg-bg px-3 text-ink outline-none";
+  "mt-2 w-full rounded-control border border-line bg-[#101214] px-3.5 text-sm text-ink placeholder:text-muted/60 outline-none transition-colors duration-200 focus:border-accent";
 
 export function EnquiryForm({
   vehicleSlug = "",
@@ -44,15 +45,24 @@ export function EnquiryForm({
 
   if (done) {
     return (
-      <div className="rounded-card border border-line bg-surface p-4">
-        <h2 className="font-display text-2xl">Enquiry saved</h2>
-        <p className="mt-3 text-sm text-muted">
+      <div className="motion-fade rounded-card border border-line bg-surface p-6 sm:p-7">
+        <div className="flex items-center gap-3 text-accent">
+          <CheckCircle2 size={22} strokeWidth={1.75} aria-hidden="true" />
+          <h2 className="font-display text-2xl text-ink">Enquiry saved</h2>
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
           This is not a confirmed reservation, and no payment has been taken. The team reviews enquiries manually.
         </p>
         {whatsAppHref ? (
-          <p className="mt-4">
-            <a className="underline" href={whatsAppHref} rel="noreferrer">
-              Continue the same enquiry on WhatsApp
+          <p className="mt-5">
+            <a
+              className="inline-flex h-11 items-center gap-2 rounded-control border border-line bg-[#101214] px-4 text-sm font-medium text-ink transition hover:border-accent"
+              href={whatsAppHref}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>Continue the same enquiry on WhatsApp</span>
+              <ArrowRight size={15} aria-hidden="true" />
             </a>
           </p>
         ) : null}
@@ -61,8 +71,12 @@ export function EnquiryForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-card border border-line bg-surface p-4" noValidate>
-      <h2 className="font-display text-2xl">Send an enquiry</h2>
+    <form
+      onSubmit={onSubmit}
+      className="rounded-card border border-line bg-surface p-6 sm:p-7"
+      noValidate
+    >
+      <h2 className="font-display text-2xl text-ink sm:text-3xl">Send an enquiry</h2>
       <p className="mt-2 text-sm text-muted">
         Required fields are name, phone, and a short message. Dates are optional.
       </p>
@@ -72,46 +86,59 @@ export function EnquiryForm({
           <input name="companyWebsite" tabIndex={-1} autoComplete="off" />
         </label>
       </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <label className="text-sm font-medium">
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <label className="text-sm font-medium text-[#d5d9df]">
           Name
           <input name="contactName" autoComplete="name" required maxLength={80} className={`${control} h-11`} />
         </label>
-        <label className="text-sm font-medium">
+        <label className="text-sm font-medium text-[#d5d9df]">
           Phone
           <input name="phone" autoComplete="tel" inputMode="tel" required className={`${control} h-11`} />
         </label>
-        <label className="text-sm font-medium">
+        <label className="text-sm font-medium text-[#d5d9df]">
           Email <span className="font-normal text-muted">(optional)</span>
           <input name="email" type="email" autoComplete="email" className={`${control} h-11`} />
         </label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-sm font-medium">
+          <label className="text-sm font-medium text-[#d5d9df]">
             Start <span className="font-normal text-muted">(optional)</span>
             <input name="startOn" type="date" className={`${control} h-11`} />
           </label>
-          <label className="text-sm font-medium">
+          <label className="text-sm font-medium text-[#d5d9df]">
             End <span className="font-normal text-muted">(optional)</span>
             <input name="endOn" type="date" className={`${control} h-11`} />
           </label>
         </div>
       </div>
-      <label className="mt-4 block text-sm font-medium">
+      <label className="mt-4 block text-sm font-medium text-[#d5d9df]">
         Message
         <textarea name="message" required minLength={10} maxLength={2000} className={`${control} min-h-32 py-3`} />
       </label>
       {error ? (
-        <p role="alert" className="mt-3 text-sm text-danger">
+        <p role="alert" className="mt-4 rounded-control border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
           {error}
         </p>
       ) : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="mt-4 inline-flex h-11 items-center rounded-control bg-accent px-5 text-sm font-medium text-accent-fg disabled:cursor-wait disabled:opacity-70"
-      >
-        {pending ? "Sending…" : "Save enquiry"}
-      </button>
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        <button
+          type="submit"
+          disabled={pending}
+          className="inline-flex h-11 items-center gap-2 rounded-control bg-accent px-6 text-sm font-semibold text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
+        >
+          <span>{pending ? "Sending…" : "Save enquiry"}</span>
+          <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+        {whatsAppHref ? (
+          <a
+            href={whatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center rounded-control border border-line px-4 text-sm font-medium text-[#d2d6dc] transition hover:border-accent hover:text-ink"
+          >
+            WhatsApp
+          </a>
+        ) : null}
+      </div>
     </form>
   );
 }
