@@ -295,6 +295,9 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
       data[key] = typeof value === "string" ? value : "";
     });
 
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    if (submitter instanceof HTMLButtonElement && submitter.value === "publish") data.status = "published";
+
     try {
       const result = await adminSaveVehicle({ data });
       const refreshed = await adminGetVehicle({ data: result.id });
@@ -529,7 +532,7 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium uppercase text-muted">Publish Status</label>
-            <select name="status" defaultValue={v.status} className="w-full rounded-control border border-line bg-bg p-2 text-sm">
+            <select key={`${v.id}:${v.status}`} name="status" defaultValue={v.status} className="w-full rounded-control border border-line bg-bg p-2 text-sm">
               <option value="draft">Draft (hidden from public)</option>
               <option value="published">Published (live on website)</option>
               <option value="archived">Archived (hidden from public)</option>
@@ -620,6 +623,10 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
             >
               {saving ? "Saving..." : v.id ? "Save Changes" : "Create Vehicle"}
             </button>
+            <button type="submit" value="publish" disabled={saving || uploading} className="ml-3 rounded-control border border-accent px-5 py-2 text-sm font-medium text-ink disabled:opacity-60">
+              Save &amp; Publish to Website
+            </button>
+            <p className="mt-2 text-xs text-muted">Only published cars appear on the public Cars page. You can save a draft privately and publish it later.</p>
           </div>
         </form>
 
