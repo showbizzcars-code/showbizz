@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
+import { put as putOriginalPhoto } from "@vercel/blob/client";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import {
   adminListVehicles,
   adminSaveVehicle,
   adminDeleteVehicle,
   adminGetVehicle,
-  adminUploadVehicleImage,
+  adminPrepareOriginalVehiclePhoto,
+  adminAttachOriginalVehiclePhoto,
   adminDeleteVehicleImage,
   adminReorderVehicleImages,
   adminListEnquiries,
@@ -35,7 +37,7 @@ type Tab = "overview" | "vehicles" | "enquiries" | "posts" | "faqs" | "testimoni
 
 type Feedback = { type: "success" | "error"; text: string } | null;
 
-const MAX_CLIENT_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_CLIENT_IMAGE_BYTES = 20 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 function FeedbackBanner({ feedback }: { feedback: Feedback }) {
@@ -214,51 +216,6 @@ function emptyVehicleDraft(): VehicleDetail {
 }
 
 
-// Keep the encoded request comfortably below the Vercel function payload limit.
-async function prepareVehiclePhoto(file: File): Promise<File> {
-  if (file.size <= 1024 * 1024) return file;
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    if (!image.naturalWidth || !image.naturalHeight) throw new Error("Invalid image dimensions.");
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Image processing is unavailable on this device.");
-    let scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight));
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const quality = Math.max(.55, .88 - attempt * .055);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-      if (blob && blob.type === "image/jpeg" && blob.size <= 1024 * 1024) {
-        return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
-      }
-      scale *= .8;
-    }
-    throw new Error("Could not optimize the photo. Please choose a smaller image.");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = typeof reader.result === "string" ? reader.result : "";
-      const comma = raw.indexOf(",");
-      resolve(comma >= 0 ? raw.slice(comma + 1) : raw);
-    };
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
-    reader.readAsDataURL(file);
-  });
-}
-
 function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -338,6 +295,9 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
       data[key] = typeof value === "string" ? value : "";
     });
 
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    if (submitter instanceof HTMLButtonElement && submitter.value === "publish") data.status = "published";
+
     try {
       const result = await adminSaveVehicle({ data });
       const refreshed = await adminGetVehicle({ data: result.id });
@@ -352,9 +312,9 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
       await onMutate();
       setFeedback({
         type: "success",
-        text: selectedVehicle.vehicle.id
-          ? "Vehicle updated in database."
-          : "Vehicle created. You can now upload photos below or publish it.",
+        text: data.status === "published"
+          ? "Vehicle saved and published on the website. You can upload photos below."
+          : "Vehicle saved as hidden. Select Published and save to show it on the website.",
       });
     } catch (err) {
       setFeedback({ type: "error", text: err instanceof Error ? err.message : "Failed to save vehicle." });
@@ -419,18 +379,17 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
           throw new Error(`${file.name}: Only JPEG, PNG, and WebP images are allowed.`);
         }
         if (file.size <= 0 || file.size > MAX_CLIENT_IMAGE_BYTES) {
-          throw new Error(`${file.name}: File must be 5 MB or smaller.`);
+          throw new Error(`${file.name}: File must be 20 MB or smaller.`);
         }
-        const prepared = await prepareVehiclePhoto(file);
-        const base64Data = await readFileAsBase64(prepared);
-        await adminUploadVehicleImage({
-          data: {
-            vehicleId: selectedVehicle.vehicle.id,
-            fileName: prepared.name,
-            contentType: prepared.type,
-            base64Data,
-            alt: selectedVehicle.vehicle.title || file.name,
-          },
+        const authorization = await adminPrepareOriginalVehiclePhoto({
+          data: { vehicleId: selectedVehicle.vehicle.id, contentType: file.type, byteSize: file.size },
+        });
+        const blob = await putOriginalPhoto(authorization.pathname, file, {
+          access: "public", token: authorization.token, contentType: file.type,
+          multipart: file.size > 5 * 1024 * 1024,
+        });
+        await adminAttachOriginalVehiclePhoto({
+          data: { ticket: authorization.ticket, url: blob.url },
         });
         uploadedCount += 1;
       }
@@ -573,7 +532,7 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium uppercase text-muted">Publish Status</label>
-            <select name="status" defaultValue={v.status} className="w-full rounded-control border border-line bg-bg p-2 text-sm">
+            <select key={`${v.id}:${v.status}`} name="status" defaultValue={v.status} className="w-full rounded-control border border-line bg-bg p-2 text-sm">
               <option value="draft">Draft (hidden from public)</option>
               <option value="published">Published (live on website)</option>
               <option value="archived">Archived (hidden from public)</option>
@@ -664,6 +623,10 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
             >
               {saving ? "Saving..." : v.id ? "Save Changes" : "Create Vehicle"}
             </button>
+            <button type="submit" value="publish" disabled={saving || uploading} className="ml-3 rounded-control border border-accent px-5 py-2 text-sm font-medium text-ink disabled:opacity-60">
+              Save &amp; Publish to Website
+            </button>
+            <p className="mt-2 text-xs text-muted">Only published cars appear on the public Cars page. You can save a draft privately and publish it later.</p>
           </div>
         </form>
 
@@ -728,7 +691,7 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
               )}
               <div>
                 <label className="mb-1 block text-xs font-medium uppercase text-muted">
-                  Upload Photos (JPEG, PNG, WebP · max 5 MB each)
+                  Upload Photos (JPEG, PNG, WebP · max 20 MB each · original quality)
                 </label>
                 <input
                   type="file"
