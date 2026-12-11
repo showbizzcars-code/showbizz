@@ -131,6 +131,21 @@ export const adminSaveVehicle = createServerFn({ method: "POST" })
     return saveVehicleInDb(sql, context.userId, data);
   });
 
+export const adminPublishVehicle = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: unknown) => String(id))
+  .handler(async ({ context, data: id }) => {
+    await requirePermission(context.userId, "vehicle.write");
+    const sql = await sqlClient();
+    const { recordAudit } = await import("./admin.server.ts");
+    await sql.transaction(async (tx) => {
+      const rows = await tx<{ id: string }>`update vehicle set status = 'published', published_at = coalesce(published_at, now()), updated_at = now(), updated_by = ${context.userId} where id = ${id} returning id`;
+      if (!rows[0]) throw new Error("Vehicle not found.");
+      await recordAudit(tx, context.userId, "vehicle.publish", "vehicle", id);
+    });
+    return { ok: true as const };
+  });
+
 export const adminDeleteVehicle = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((id: unknown) => String(id))
