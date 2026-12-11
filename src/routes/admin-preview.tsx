@@ -90,7 +90,13 @@ function DashboardPreview() {
       <div className="flex min-h-screen flex-col lg:flex-row">
         <aside className={`${sidebarOpen ? "block" : "hidden"} border-b border-line bg-[#101214]/95 px-4 py-5 lg:block lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r lg:px-5`}>
           <Link to="/" className="inline-flex items-center" aria-label="Showbizz Cars public site">
-            <img src="/showbizz-cars-logo.svg" alt="Showbizz Cars" className="h-auto w-40 object-contain" />
+            <span className="inline-flex h-[72px] w-40 items-center justify-center overflow-hidden rounded-control border border-line/50 bg-[#0b0d0f]">
+              <img
+                src="/assets/aistudio/IMG-20261211-WA0019_1__5378777e.jpg"
+                alt="Showbizz Cars"
+                className="block h-full w-full object-cover object-center"
+              />
+            </span>
           </Link>
           <div className="mt-7 rounded-lg border border-[#3a3f45] bg-[#1c2024]/80 px-3 py-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#a5abb2]">Workspace</p>

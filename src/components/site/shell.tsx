@@ -54,11 +54,13 @@ export function SiteShell({
             aria-label="Showbizz Cars home"
             className="inline-flex shrink-0 items-center transition-opacity duration-200 hover:opacity-85"
           >
-            <img
-              src="/showbizz-cars-logo.svg"
-              alt="Showbizz Cars"
-              className="block h-auto w-36 object-contain sm:w-44"
-            />
+            <span className="inline-flex h-12 w-[104px] items-center justify-center overflow-hidden rounded-control border border-line/50 bg-[#0b0d0f] sm:h-[56px] sm:w-[120px]">
+              <img
+                src="/assets/aistudio/IMG-20261211-WA0019_1__5378777e.jpg"
+                alt="Showbizz Cars"
+                className="block h-full w-full object-cover object-center"
+              />
+            </span>
           </Link>
 
           {/* Zone 2: Primary single-line navigation */}
@@ -142,12 +144,14 @@ export function SiteShell({
           <div className="grid gap-10 md:grid-cols-[1.25fr_1fr_1fr]">
             <div>
               <Link to="/" aria-label="Showbizz Cars home" className="inline-flex transition-opacity hover:opacity-85">
-                <img
-                  src="/showbizz-cars-logo.svg"
-                  alt="Showbizz Cars"
-                  className="block h-auto w-40 object-contain"
-                  loading="lazy"
-                />
+                <span className="inline-flex h-[74px] w-40 items-center justify-center overflow-hidden rounded-control border border-line/50 bg-[#0b0d0f]">
+                  <img
+                    src="/assets/aistudio/IMG-20261211-WA0019_1__5378777e.jpg"
+                    alt="Showbizz Cars"
+                    className="block h-full w-full object-cover object-center"
+                    loading="lazy"
+                  />
+                </span>
               </Link>
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
                 Browse cars, send an enquiry, and hear back from our team to confirm availability and price.

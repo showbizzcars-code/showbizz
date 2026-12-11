@@ -41,11 +41,13 @@ function AdminLayout() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-4 px-5 py-4">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <Link to="/" aria-label="Showbizz Cars public website" className="inline-flex shrink-0 items-center">
-              <img
-                src="/showbizz-cars-logo.svg"
-                alt="Showbizz Cars"
-                className="block h-auto w-32 object-contain sm:w-36"
-              />
+              <span className="inline-flex h-[54px] w-[120px] items-center justify-center overflow-hidden rounded-control border border-line/50 bg-[#0b0d0f] sm:h-[60px] sm:w-[132px]">
+                <img
+                  src="/assets/aistudio/IMG-20261211-WA0019_1__5378777e.jpg"
+                  alt="Showbizz Cars"
+                  className="block h-full w-full object-cover object-center"
+                />
+              </span>
             </Link>
             <div className="border-l border-line pl-4">
               <p className="text-xs uppercase tracking-[0.2em] text-muted">Admin area</p>
