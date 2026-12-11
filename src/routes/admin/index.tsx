@@ -213,6 +213,39 @@ function emptyVehicleDraft(): VehicleDetail {
   };
 }
 
+
+// Keep the encoded request comfortably below the Vercel function payload limit.
+async function prepareVehiclePhoto(file: File): Promise<File> {
+  if (file.size <= 1024 * 1024) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error("Invalid image dimensions.");
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Image processing is unavailable on this device.");
+    let scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight));
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const quality = Math.max(.55, .88 - attempt * .055);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (blob && blob.type === "image/jpeg" && blob.size <= 1024 * 1024) {
+        return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+      }
+      scale *= .8;
+    }
+    throw new Error("Could not optimize the photo. Please choose a smaller image.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -388,12 +421,13 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
         if (file.size <= 0 || file.size > MAX_CLIENT_IMAGE_BYTES) {
           throw new Error(`${file.name}: File must be 5 MB or smaller.`);
         }
-        const base64Data = await readFileAsBase64(file);
+        const prepared = await prepareVehiclePhoto(file);
+        const base64Data = await readFileAsBase64(prepared);
         await adminUploadVehicleImage({
           data: {
             vehicleId: selectedVehicle.vehicle.id,
-            fileName: file.name,
-            contentType: file.type,
+            fileName: prepared.name,
+            contentType: prepared.type,
             base64Data,
             alt: selectedVehicle.vehicle.title || file.name,
           },
