@@ -33,13 +33,7 @@ export const Route = createFileRoute("/vehicles/")({
   component: CarsPage,
 });
 
-type SortOption = "featured" | "price_asc" | "price_desc" | "year_desc";
-
-function priceValue(vehicle: PublicVehicleCard): number | null {
-  if (!vehicle.price?.amount) return null;
-  const n = Number(vehicle.price.amount);
-  return Number.isFinite(n) ? n : null;
-}
+type SortOption = "featured" | "year_desc";
 
 function CarsPage() {
   const data = Route.useLoaderData();
@@ -89,22 +83,6 @@ function CarsPage() {
     if (sortBy === "featured") return list;
 
     return [...list].sort((a, b) => {
-      if (sortBy === "price_asc") {
-        const pa = priceValue(a);
-        const pb = priceValue(b);
-        if (pa == null && pb == null) return 0;
-        if (pa == null) return 1;
-        if (pb == null) return -1;
-        return pa - pb;
-      }
-      if (sortBy === "price_desc") {
-        const pa = priceValue(a);
-        const pb = priceValue(b);
-        if (pa == null && pb == null) return 0;
-        if (pa == null) return 1;
-        if (pb == null) return -1;
-        return pb - pa;
-      }
       if (sortBy === "year_desc") {
         const ya = a.modelYear ?? 0;
         const yb = b.modelYear ?? 0;
@@ -136,7 +114,7 @@ function CarsPage() {
           <div className="motion-enter">
             <h1 className="font-display text-4xl text-ink sm:text-5xl">Our cars</h1>
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
-              Check the car details and listed prices. Our team updates availability and will confirm it when you enquire.
+              Check the car details and enquire for pricing. Our team will confirm availability and pricing with you.
             </p>
           </div>
 
@@ -234,8 +212,6 @@ function CarsPage() {
                     className="h-11 flex-1 rounded-control border border-line bg-[#101214] px-3 text-xs font-medium text-ink outline-none transition-colors focus:border-accent lg:flex-none"
                   >
                     <option value="featured">Featured</option>
-                    <option value="price_asc">Daily rate: low to high</option>
-                    <option value="price_desc">Daily rate: high to low</option>
                     <option value="year_desc">Newest year</option>
                   </select>
                 </div>
