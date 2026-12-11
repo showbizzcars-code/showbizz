@@ -1,7 +1,7 @@
 /** Public reads. Every statement filters to published rows and omits enquiry fields. */
 
 export const PUBLIC_VEHICLE_LIST_SQL = `
-select v.id, v.slug, v.title, v.manufacturer, v.model, v.summary, v.category, v.seats, v.model_year,
+select v.id, v.slug, v.title, NULL::text as manufacturer, NULL::text as model, v.summary, v.category, v.seats, v.model_year,
        v.transmission, v.fuel, v.daily_rate_minor, v.currency_code, v.availability, v.availability_note,
        (
          select vi.storage_key
@@ -24,7 +24,7 @@ limit 100
 `;
 
 export const PUBLIC_VEHICLE_BY_SLUG_SQL = `
-select id, slug, title, manufacturer, model, summary, description, category, seats, model_year,
+select id, slug, title, NULL::text as manufacturer, NULL::text as model, summary, description, category, seats, model_year,
        transmission, fuel, daily_rate_minor, currency_code, availability, availability_note
 from vehicle
 where status = 'published' and slug = $1
