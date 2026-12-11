@@ -172,6 +172,27 @@ export const adminDeleteVehicle = createServerFn({ method: "POST" })
 
 // --- VEHICLE IMAGES ---
 
+/** Issue a short-lived upload token scoped to one staff-selected vehicle photo. */
+export const adminPrepareOriginalVehiclePhoto = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { vehicleId: string; contentType: string; byteSize: number }) => input)
+  .handler(async ({ context, data }) => {
+    await requirePermission(context.userId, "vehicle.write");
+    const { prepareOriginalVehiclePhoto } = await import("./original-photo.server.ts");
+    return prepareOriginalVehiclePhoto(await sqlClient(), context.userId, data);
+  });
+
+export const adminAttachOriginalVehiclePhoto = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { ticket: string; url: string }) => input)
+  .handler(async ({ context, data }) => {
+    await requirePermission(context.userId, "vehicle.write");
+    const { attachOriginalVehiclePhoto } = await import("./original-photo.server.ts");
+    return attachOriginalVehiclePhoto(await sqlClient(), context.userId, data);
+  });
+
+
+
 export const adminUploadVehicleImage = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
