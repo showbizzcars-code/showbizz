@@ -69,6 +69,7 @@ test("production migration directory exposes ordered schema files", () => {
       "0004_storage_cleanup.sql",
       "0005_vehicle_make_model.sql",
       "0006_enquiry_categories_and_photos.sql",
+      "0007_original_vehicle_photo_size.sql",
     ],
   );
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
