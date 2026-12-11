@@ -38,7 +38,7 @@ export function SiteShell({
   }, [mobileMenuOpen]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#101214] text-ink">
+    <div className={`flex min-h-screen flex-col bg-[#101214] text-ink ${/^\/(admin|login|setup)(\/|$)/.test(pathname) ? "" : "showbizz-public"}`}>
       <a
         href="#content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:border focus:border-accent focus:bg-surface focus:px-4 focus:py-2 focus:text-sm"
