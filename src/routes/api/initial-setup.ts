@@ -5,18 +5,18 @@ import { getSql } from "@/lib/db";
 
 /**
  * Single-use initial owner enrollment. Protected by the existing server-side
- * ADMIN_SETUP_TOKEN and an atomic database lock. Never enable public Better Auth
+ * FIRST_ADMIN_SETUP_KEY and an atomic database lock. Never enable public Better Auth
  * sign-up: otherwise anyone could register before the legitimate business owner.
  */
 async function setupAvailable(): Promise<boolean> {
-  if (!process.env.DATABASE_URL?.trim() || !process.env.ADMIN_SETUP_TOKEN?.trim()) return false;
+  if (!process.env.DATABASE_URL?.trim() || !process.env.FIRST_ADMIN_SETUP_KEY?.trim()) return false;
   const sql = await getSql();
   const rows = await sql.query<{ n: string }>("select count(*)::text as n from staff_member");
   return rows[0]?.n === "0";
 }
 
 function matchesToken(supplied: string): boolean {
-  const expected = process.env.ADMIN_SETUP_TOKEN?.trim();
+  const expected = process.env.FIRST_ADMIN_SETUP_KEY?.trim();
   if (!expected || supplied.length > 512) return false;
   const a = Buffer.from(supplied);
   const b = Buffer.from(expected);
