@@ -226,6 +226,7 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmDeleteImgId, setConfirmDeleteImgId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -247,6 +248,7 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
   }, []);
 
   const openEdit = async (id?: string) => {
+    setPendingPhotos([]);
     setFeedback(null);
     setConfirmDeleteImgId(null);
     if (id) {
@@ -308,12 +310,22 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
         setSlugValue(refreshed.vehicle.slug);
         setSlugTouched(true);
       }
+      if (!refreshed) throw new Error("Vehicle was saved, but could not be reloaded. Open it again from the fleet.");
+      if (pendingPhotos.length) {
+        try {
+          await uploadPhotosForVehicle(result.id, pendingPhotos);
+        } catch (err) {
+          await onMutate();
+          setFeedback({ type: "error", text: "Vehicle saved. Some photos could not be uploaded: " + (err instanceof Error ? err.message : "Retry the remaining photos.") });
+          return;
+        }
+      }
       await loadVehicles();
       await onMutate();
       setFeedback({
         type: "success",
         text: data.status === "published"
-          ? "Vehicle saved and published on the website. You can upload photos below."
+          ? "Vehicle saved and published on the website."
           : "Vehicle saved as hidden. Select Published and save to show it on the website.",
       });
     } catch (err) {
@@ -364,25 +376,12 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
     }
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files ? Array.from(e.target.files) : [];
-    e.target.value = "";
-    if (files.length === 0 || !selectedVehicle?.vehicle?.id) return;
-
+  const uploadPhotosForVehicle = async (vehicleId: string, files: File[]) => {
     setUploading(true);
-    setFeedback(null);
-    let uploadedCount = 0;
-
     try {
       for (const file of files) {
-        if (!ALLOWED_IMAGE_MIME.has(file.type)) {
-          throw new Error(`${file.name}: Only JPEG, PNG, and WebP images are allowed.`);
-        }
-        if (file.size <= 0 || file.size > MAX_CLIENT_IMAGE_BYTES) {
-          throw new Error(`${file.name}: File must be 20 MB or smaller.`);
-        }
         const authorization = await adminPrepareOriginalVehiclePhoto({
-          data: { vehicleId: selectedVehicle.vehicle.id, contentType: file.type, byteSize: file.size },
+          data: { vehicleId, contentType: file.type, byteSize: file.size },
         });
         const blob = await putOriginalPhoto(authorization.pathname, file, {
           access: "public", token: authorization.token, contentType: file.type,
@@ -391,26 +390,40 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
         await adminAttachOriginalVehiclePhoto({
           data: { ticket: authorization.ticket, url: blob.url },
         });
-        uploadedCount += 1;
+        setPendingPhotos((previous) => previous.filter((pending) => pending !== file));
       }
-
-      const res = await adminGetVehicle({ data: selectedVehicle.vehicle.id });
-      if (res) setSelectedVehicle(res);
-      await loadVehicles();
-      await onMutate();
-      setFeedback({
-        type: "success",
-        text: `Uploaded ${uploadedCount} ${uploadedCount === 1 ? "photo" : "photos"} successfully.`,
-      });
-    } catch (err) {
-      const res = await adminGetVehicle({ data: selectedVehicle.vehicle.id }).catch(() => null);
-      if (res) setSelectedVehicle(res);
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Image upload failed.",
-      });
     } finally {
       setUploading(false);
+      const refreshed = await adminGetVehicle({ data: vehicleId }).catch(() => null);
+      if (refreshed) setSelectedVehicle(refreshed);
+      await loadVehicles();
+    }
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = "";
+    if (!files.length) return;
+    for (const file of files) {
+      if (!ALLOWED_IMAGE_MIME.has(file.type) || file.size < 12 || file.size > MAX_CLIENT_IMAGE_BYTES) {
+        setFeedback({ type: "error", text: file.name + ": Choose a JPEG, PNG or WebP image up to 20 MB." });
+        return;
+      }
+    }
+    setPendingPhotos((previous) => [...previous, ...files]);
+    setFeedback(null);
+  };
+
+  const handleUploadPending = async () => {
+    const vehicleId = selectedVehicle?.vehicle.id;
+    if (!vehicleId || !pendingPhotos.length || uploading || saving) return;
+    setFeedback(null);
+    try {
+      await uploadPhotosForVehicle(vehicleId, pendingPhotos);
+      await onMutate();
+      setFeedback({ type: "success", text: "Photos uploaded successfully. Published cars show these photos on the website." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Photo upload failed. Remaining photos are still selected; retry." });
     }
   };
 
@@ -449,8 +462,10 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
           </div>
           <button
             type="button"
+            disabled={saving || uploading}
             onClick={() => {
               setEditingId(null);
+              setPendingPhotos([]);
               setFeedback(null);
             }}
             className="text-sm underline"
@@ -618,7 +633,7 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
           <div className="md:col-span-2">
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploading}
               className="rounded-control bg-accent px-5 py-2 text-sm font-medium text-accent-fg disabled:opacity-60"
             >
               {saving ? "Saving..." : v.id ? "Save Changes" : "Create Vehicle"}
@@ -632,8 +647,25 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
 
         <div className="mt-8 border-t border-line pt-6">
           <h3 className="mb-2 text-lg font-bold">Vehicle Photos</h3>
+          <div className="mb-4 rounded-control border border-line bg-bg p-4">
+            <label htmlFor="vehicle-photo-input" className="mb-2 block text-sm font-semibold">Choose vehicle photos</label>
+            <p className="mb-3 text-xs text-muted">JPEG, PNG or WebP · up to 20 MB each · original quality. {v.id ? "Choose photos and click Upload Selected Photos." : "Choose photos now; they upload automatically when you save the car."}</p>
+            <input id="vehicle-photo-input" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploading || saving} onChange={handleImageUpload} className="block w-full text-sm file:mr-3 file:rounded-control file:border-0 file:bg-accent file:px-4 file:py-2 file:font-semibold file:text-accent-fg" />
+            {pendingPhotos.length > 0 ? (
+              <div className="mt-3 space-y-2">
+                {pendingPhotos.map((file, index) => (
+                  <div key={index} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="min-w-0 break-all">{file.name} ({(file.size / 1048576).toFixed(1)} MB)</span>
+                    <button type="button" disabled={saving || uploading} className="text-danger underline" onClick={() => setPendingPhotos((previous) => previous.filter((_, i) => i !== index))}>Remove</button>
+                  </div>
+                ))}
+                {v.id ? <button type="button" disabled={uploading || saving} onClick={handleUploadPending} className="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-fg disabled:opacity-60">Upload Selected Photos</button> : null}
+              </div>
+            ) : null}
+            {uploading ? <p role="status" className="mt-2 text-sm text-muted">Uploading original photos...</p> : null}
+          </div>
           {!v.id ? (
-            <p className="text-sm text-muted">Create and save the vehicle above first, then upload photos here.</p>
+            <p className="text-sm text-muted">Selected photos will be uploaded when you create the vehicle.</p>
           ) : (
             <>
               {selectedVehicle.images.length > 0 ? (
@@ -689,20 +721,6 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
               ) : (
                 <p className="mb-4 text-sm text-muted">No photos uploaded yet.</p>
               )}
-              <div>
-                <label className="mb-1 block text-xs font-medium uppercase text-muted">
-                  Upload Photos (JPEG, PNG, WebP · max 20 MB each · original quality)
-                </label>
-                <input
-                  type="file"
-                  multiple
-                  disabled={uploading}
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleImageUpload}
-                  className="text-sm"
-                />
-                {uploading ? <p className="mt-2 text-xs text-muted">Uploading photos...</p> : null}
-              </div>
             </>
           )}
         </div>
