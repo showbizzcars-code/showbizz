@@ -167,3 +167,117 @@
     transform: none;
   }
 }
+
+
+/* Public showroom refinement. Existing palette, content and application logic remain unchanged. */
+.showbizz-public {
+  --showroom-ease: cubic-bezier(.22, 1, .36, 1);
+}
+.showbizz-public > header {
+  box-shadow: 0 8px 32px rgb(0 0 0 / .16);
+}
+.showbizz-public > header > div:first-child {
+  max-width: 88rem;
+  gap: clamp(.75rem, 2vw, 2rem);
+}
+.showbizz-public .lux-nav-link {
+  letter-spacing: .015em;
+}
+.showbizz-public main > section:first-child {
+  isolation: isolate;
+}
+.showbizz-public main > section:first-child > div.relative {
+  max-width: 88rem;
+}
+.showbizz-public main h1 {
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.showbizz-public main h2 {
+  letter-spacing: -.032em;
+}
+.showbizz-public main :where(article, figure).rounded-card,
+.showbizz-public main :where(div).rounded-card:has(> a.group) {
+  box-shadow: 0 18px 48px rgb(0 0 0 / .20), inset 0 1px 0 rgb(217 221 226 / .045);
+}
+.showbizz-public main figure.rounded-card {
+  border-radius: 1rem;
+}
+.showbizz-public main article.rounded-card {
+  border-radius: .875rem;
+}
+.showbizz-public main :where(a, button).bg-accent {
+  box-shadow: 0 4px 16px rgb(0 0 0 / .18);
+}
+.showbizz-public main :where(a, button).bg-accent:hover {
+  box-shadow: 0 6px 24px rgb(217 221 226 / .14);
+}
+.showbizz-public main :where(input, select, textarea):focus-visible {
+  outline-offset: 2px;
+}
+.showbizz-public main figure video {
+  object-fit: contain;
+}
+.showbizz-public footer {
+  box-shadow: inset 0 1px 0 rgb(217 221 226 / .045);
+}
+.showbizz-public footer a {
+  text-underline-offset: .25em;
+}
+@media (min-width: 1024px) {
+  .showbizz-public main > section:first-child > div.relative {
+    padding-block: clamp(5rem, 8vw, 8rem);
+  }
+  .showbizz-public main > section:not(:first-child) > div.max-w-6xl,
+  .showbizz-public main > section.max-w-6xl,
+  .showbizz-public main > article.max-w-6xl {
+    max-width: 82rem;
+  }
+  .showbizz-public main > section.max-w-6xl {
+    padding-block: clamp(4rem, 6vw, 6rem);
+  }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .showbizz-public > header nav[aria-label="Primary"] .lux-nav-link {
+    padding-inline: .5rem;
+    font-size: .8125rem;
+  }
+  .showbizz-public > header > div:first-child {
+    gap: .625rem;
+  }
+  .showbizz-public > header > div:first-child > a img {
+    width: 7.5rem;
+  }
+  .showbizz-public > header > div:first-child > div > a {
+    padding-inline: .625rem;
+    font-size: .6875rem;
+  }
+}
+@media (max-width: 639px) {
+  .showbizz-public main h1 {
+    overflow-wrap: anywhere;
+    letter-spacing: -.035em;
+  }
+  .showbizz-public main :where(article, figure).rounded-card {
+    border-radius: .75rem;
+  }
+  .showbizz-public main figure {
+    min-width: 0;
+  }
+  .showbizz-public main input:not([type="checkbox"]):not([type="radio"]),
+  .showbizz-public main select,
+  .showbizz-public main textarea {
+    font-size: 16px;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .showbizz-public main article.rounded-card {
+    transition-property: transform, border-color, box-shadow;
+    transition-duration: 340ms;
+    transition-timing-function: var(--showroom-ease);
+  }
+  .showbizz-public main article.rounded-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 24px 56px rgb(0 0 0 / .3), inset 0 1px 0 rgb(217 221 226 / .08);
+  }
+}
