@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { formatDailyRate, formatInrDailyRate } from "./money.ts";
 import {
   EMPTY_SETTINGS,
   publicSettingsFromRows,
@@ -119,19 +118,6 @@ function transmissionOf(value: unknown): "automatic" | "manual" | null {
   return null;
 }
 
-function rateParts(minor: unknown, currency: unknown): {
-  dailyRateLabel: string | null;
-  price: { currency: string; amount: string } | null;
-} {
-  const amount = intOrNull(minor);
-  const code = textOrNull(currency);
-  if (amount == null || !code) return { dailyRateLabel: null, price: null };
-  const dailyRateLabel =
-    code === "INR" ? formatInrDailyRate(amount) : formatDailyRate(amount, code);
-  if (!dailyRateLabel) return { dailyRateLabel: null, price: null };
-  return { dailyRateLabel, price: { currency: code, amount: (amount / 100).toFixed(2) } };
-}
-
 function cardFromRow(
   row: Record<string, unknown>,
   resolveImageUrl?: (key: string) => string | null,
@@ -152,7 +138,8 @@ function cardFromRow(
     fuel: textOrNull(row.fuel),
     availability: availabilityOf(row.availability),
     availabilityNote: note || null,
-    ...rateParts(row.daily_rate_minor, row.currency_code),
+    dailyRateLabel: null,
+    price: null,
     coverImageUrl,
     coverImageAlt: coverImageUrl ? textOrNull(row.cover_image_alt) || text(row.title) : null,
   };

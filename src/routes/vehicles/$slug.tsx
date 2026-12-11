@@ -74,7 +74,6 @@ function VehiclePage() {
     ],
     ["Fuel", vehicle.fuel],
     ["Availability", availabilityLabel(vehicle.availability)],
-    ["Daily rate", vehicle.dailyRateLabel ? `${vehicle.dailyRateLabel} per day` : null],
   ].filter((row): row is [string, string] => Boolean(row[1]));
 
   return (
@@ -235,14 +234,7 @@ function VehiclePage() {
               ) : null}
 
               <div className="mt-6 border-y border-line py-5">
-                {vehicle.dailyRateLabel ? (
-                  <div className="tabular-nums">
-                    <p className="text-3xl font-semibold text-ink">{vehicle.dailyRateLabel}</p>
-                    <p className="mt-1 text-xs text-muted">Daily rate · per day</p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted">Daily rate not published</p>
-                )}
+                <p className="text-xl font-semibold text-ink">Pricing on request</p>
                 <p className="mt-3 text-xs leading-relaxed text-muted">
                   Availability is entered by the team. It can change before anyone replies.
                 </p>
@@ -256,7 +248,7 @@ function VehiclePage() {
                   href="#vehicle-enquiry"
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-control bg-accent px-5 text-sm font-semibold text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98]"
                 >
-                  <span>Send an enquiry</span>
+                  <span>Enquire for pricing</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </a>
                 {whatsApp ? (

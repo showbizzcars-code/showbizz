@@ -122,12 +122,7 @@ function HeroStudioFrame({
             <p className="mt-1 font-display text-2xl text-ink">{active.title}</p>
             {makeModel ? <p className="mt-0.5 text-xs text-muted">{makeModel}</p> : null}
           </div>
-          {active.dailyRateLabel ? (
-            <p className="shrink-0 text-right text-sm font-semibold tabular-nums text-ink">
-              {active.dailyRateLabel}
-              <span className="block text-[11px] font-normal text-muted">per day</span>
-            </p>
-          ) : null}
+          <span className="shrink-0 text-right text-xs font-semibold text-ink">Enquire for pricing</span>
         </div>
       </Link>
 
@@ -255,7 +250,7 @@ function Home() {
           <Reveal delayMs={60}>
             <div className="mt-8 rounded-card border border-line bg-surface/50 p-8">
               <p className="max-w-2xl text-muted">
-                No cars are listed yet. The team will add car photos, details, availability, and daily prices here.
+                No cars are listed yet. The team will add car photos, details and availability here.
               </p>
             </div>
           </Reveal>

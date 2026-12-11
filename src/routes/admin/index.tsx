@@ -4,6 +4,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import {
   adminListVehicles,
   adminSaveVehicle,
+  adminPublishVehicle,
   adminDeleteVehicle,
   adminGetVehicle,
   adminPrepareOriginalVehiclePhoto,
@@ -333,6 +334,20 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handlePublish = async (id: string) => {
+    if (saving || uploading) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await adminPublishVehicle({ data: id });
+      await loadVehicles();
+      await onMutate();
+      setFeedback({ type: "success", text: "Car published successfully. Open Preview to see its public listing." });
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Could not publish vehicle." });
+    } finally { setSaving(false); }
   };
 
   const handleDelete = async (id: string) => {
@@ -744,89 +759,33 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
       {loading ? (
         <div className="h-24 animate-pulse rounded-card bg-line" />
       ) : (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-line bg-bg text-xs uppercase text-muted">
-              <tr>
-                <th className="p-3">Vehicle</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Daily Rate (INR)</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Availability</th>
-                <th className="p-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {vehicles.map((vh) => (
-                <tr key={vh.id} className="border-b border-line last:border-0 hover:bg-bg/50">
-                  <td className="p-3">
-                    <div className="flex items-center gap-3">
-                      {vh.cover_image_url ? (
-                        <img
-                          src={vh.cover_image_url}
-                          alt={vh.title}
-                          className="h-10 w-14 shrink-0 rounded border border-line object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded border border-line bg-bg text-[10px] text-muted">
-                          {vh.image_count > 0 ? `${vh.image_count} img` : "No img"}
-                        </div>
-                      )}
-                      <div>
-                        <p className="font-medium">{vh.title}</p>
-                        {vh.manufacturer || vh.model ? (
-                          <p className="text-xs text-muted">
-                            {[vh.manufacturer, vh.model].filter(Boolean).join(" ")}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="p-3">{vh.category || "—"}</td>
-                  <td className="p-3 tabular-nums">{vh.daily_rate_label || "—"}</td>
-                  <td className="p-3">
-                    <span className="text-xs font-semibold capitalize">{vh.status}</span>
-                  </td>
-                  <td className="p-3">
-                    <span className="text-xs capitalize">{vh.availability.replace("_", " ")}</span>
-                  </td>
-                  <td className="p-3 text-right">
-                    <div className="inline-flex flex-wrap justify-end gap-3 text-xs">
-                      {vh.status === "published" ? (
-                        <Link to="/vehicles/$slug" params={{ slug: vh.slug }} className="underline">
-                          Preview
-                        </Link>
-                      ) : null}
-                      <button type="button" onClick={() => openEdit(vh.id)} className="text-accent underline">
-                        Edit
-                      </button>
-                      {confirmDeleteId === vh.id ? (
-                        <>
-                          <button type="button" onClick={() => handleDelete(vh.id)} className="font-semibold text-danger underline">
-                            Confirm delete
-                          </button>
-                          <button type="button" onClick={() => setConfirmDeleteId(null)} className="underline">
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <button type="button" onClick={() => setConfirmDeleteId(vh.id)} className="text-danger underline">
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {vehicles.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="p-6 text-center text-muted">
-                    No vehicles found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {vehicles.map((vh) => (
+            <article key={vh.id} className="min-w-0 rounded-card border border-line bg-surface p-4">
+              <div className="flex items-start gap-3">
+                {vh.cover_image_url ? <img src={vh.cover_image_url} alt={vh.title} className="h-16 w-24 shrink-0 rounded-control border border-line object-cover" /> : <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-control border border-line bg-bg text-xs text-muted">{vh.image_count > 0 ? vh.image_count + " photos" : "No photos"}</div>}
+                <div className="min-w-0 flex-1">
+                  <h3 className="break-words text-base font-semibold">{vh.title}</h3>
+                  <p className="break-words text-xs text-muted">{[vh.manufacturer, vh.model].filter(Boolean).join(" ")}</p>
+                  <p className="mt-1 text-xs font-semibold capitalize">{vh.status === "published" ? "Published · Live" : vh.status === "draft" ? "Draft · Hidden" : "Archived · Hidden"}</p>
+                </div>
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 text-xs">
+                <div><dt className="text-muted">Category</dt><dd>{vh.category || "—"}</dd></div>
+                <div><dt className="text-muted">Internal daily rate</dt><dd>{vh.daily_rate_label || "—"}</dd></div>
+                <div><dt className="text-muted">Availability</dt><dd className="capitalize">{vh.availability.replace("_", " ")}</dd></div>
+                <div><dt className="text-muted">Photos</dt><dd>{vh.image_count}</dd></div>
+              </dl>
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <button type="button" disabled={saving} onClick={() => openEdit(vh.id)} className="min-h-11 flex-1 rounded-control border border-line bg-bg px-3 py-2 text-sm font-semibold text-ink">Edit</button>
+                {vh.status === "published" ? <Link to="/vehicles/$slug" params={{ slug: vh.slug }} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-control bg-accent px-3 py-2 text-sm font-semibold text-accent-fg">Preview</Link> : <button type="button" disabled={saving} onClick={() => handlePublish(vh.id)} className="min-h-11 flex-1 rounded-control bg-accent px-3 py-2 text-sm font-semibold text-accent-fg disabled:opacity-60">Publish</button>}
+              </div>
+              <div className="mt-2 flex flex-wrap justify-end gap-3 text-xs">
+                {confirmDeleteId === vh.id ? <><button type="button" disabled={saving} onClick={() => handleDelete(vh.id)} className="font-semibold text-danger underline">Confirm delete</button><button type="button" onClick={() => setConfirmDeleteId(null)} className="underline">Cancel</button></> : <button type="button" disabled={saving} onClick={() => setConfirmDeleteId(vh.id)} className="text-danger underline">Delete</button>}
+              </div>
+            </article>
+          ))}
+          {vehicles.length === 0 ? <p className="rounded-card border border-line p-6 text-sm text-muted">No vehicles found.</p> : null}
         </div>
       )}
     </section>

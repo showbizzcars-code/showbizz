@@ -131,16 +131,7 @@ export function VehicleCard({
         </div>
 
         <div className="mt-6 flex items-end justify-between gap-4 border-t border-line/80 pt-4">
-          <div className="tabular-nums">
-            {vehicle.dailyRateLabel ? (
-              <p className="text-base font-semibold text-ink">
-                {vehicle.dailyRateLabel}
-                <span className="ml-1 text-xs font-normal text-muted">per day</span>
-              </p>
-            ) : (
-              <p className="text-sm text-muted">Daily rate not published</p>
-            )}
-          </div>
+          <Link to="/vehicles/$slug" params={{ slug: vehicle.slug }} hash="vehicle-enquiry" className="text-sm font-semibold text-accent underline underline-offset-4">Enquire for pricing</Link>
 
           <Link
             to="/vehicles/$slug"
