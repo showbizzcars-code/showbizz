@@ -8,13 +8,16 @@ const control =
 export function EnquiryForm({
   vehicleSlug = "",
   whatsAppHref = null,
+  topic,
 }: {
   vehicleSlug?: string;
   whatsAppHref?: string | null;
+  topic?: string;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [pending, setPending] = useState(false);
+  const isSubscription = topic === "subscription";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,9 +79,13 @@ export function EnquiryForm({
       className="rounded-card border border-line bg-surface p-6 sm:p-7"
       noValidate
     >
-      <h2 className="font-display text-2xl text-ink sm:text-3xl">Send an enquiry</h2>
+      <h2 className="font-display text-2xl text-ink sm:text-3xl">
+        {isSubscription ? "Send a subscription enquiry" : "Send an enquiry"}
+      </h2>
       <p className="mt-2 text-sm text-muted">
-        Required fields are name, phone, and a short message. Dates are optional.
+        {isSubscription
+          ? "Share your name, phone, preferred monthly duration, vehicle class, and expected monthly kilometers."
+          : "Required fields are name, phone, and a short message. Dates are optional."}
       </p>
       <div className="hp" aria-hidden="true">
         <label>
@@ -112,7 +119,18 @@ export function EnquiryForm({
       </div>
       <label className="mt-4 block text-sm font-medium text-[#d5d9df]">
         Message
-        <textarea name="message" required minLength={10} maxLength={2000} className={`${control} min-h-32 py-3`} />
+        <textarea
+          name="message"
+          required
+          minLength={10}
+          maxLength={2000}
+          defaultValue={
+            isSubscription
+              ? "Interested in a monthly luxury car subscription. Preferred duration and vehicle type: "
+              : undefined
+          }
+          className={`${control} min-h-32 py-3`}
+        />
       </label>
       {error ? (
         <p role="alert" className="mt-4 rounded-control border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">

@@ -309,32 +309,152 @@ export const getContactPage = createServerFn({ method: "GET" }).handler(async ()
   return { origin: await requestOrigin(), settings: await readSettings() };
 });
 
+export const getCollaboratePage = createServerFn({ method: "GET" }).handler(async () => {
+  return { origin: await requestOrigin(), settings: await readSettings() };
+});
+
+export const getHostMyCarPage = createServerFn({ method: "GET" }).handler(async () => {
+  return { origin: await requestOrigin(), settings: await readSettings() };
+});
+
+async function clientIpHash(): Promise<string | null> {
+  try {
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const request = getRequest();
+    const forwarded = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+    const ip = forwarded || request?.headers.get("x-real-ip")?.trim() || "";
+    if (!ip) return null;
+    const { createHash } = await import("node:crypto");
+    return createHash("sha256").update(ip).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
 export const submitEnquiry = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ data }): Promise<EnquiryResult> => {
     const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
     assertSameSiteRequest();
 
-    let ipHash: string | null = null;
-    try {
-      const { getRequest } = await import("@tanstack/react-start/server");
-      const request = getRequest();
-      const forwarded = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-      const ip = forwarded || request?.headers.get("x-real-ip")?.trim() || "";
-      if (ip) {
-        const { createHash } = await import("node:crypto");
-        ipHash = createHash("sha256").update(ip).digest("hex");
-      }
-    } catch {
-      ipHash = null;
-    }
-
+    const ipHash = await clientIpHash();
     const sql = await sqlClient();
     const { createEnquiryInDb } = await import("./admin.server.ts");
     const result = await createEnquiryInDb(sql, data, ipHash);
     if (result.ok) {
       const { logInfo } = await import("./log.server.ts");
       logInfo("enquiry.created", { id: result.id });
+    }
+    return result;
+  });
+
+export const submitPartnershipEnquiry = createServerFn({ method: "POST" })
+  .validator((input: unknown) => input)
+  .handler(async ({ data }): Promise<EnquiryResult> => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+
+    const ipHash = await clientIpHash();
+    const sql = await sqlClient();
+    const { createPartnershipEnquiryInDb } = await import("./admin.server.ts");
+    const result = await createPartnershipEnquiryInDb(sql, data, ipHash);
+    if (result.ok) {
+      const { logInfo } = await import("./log.server.ts");
+      logInfo("enquiry.partnership.created", { id: result.id, category: result.category });
+      return { ok: true, id: result.id };
+    }
+    return result;
+  });
+
+export type UploadedHostCarPhoto = {
+  storageKey: string;
+  publicUrl: string | null;
+  fileName: string;
+  contentType: "image/jpeg" | "image/png" | "image/webp";
+  byteSize: number;
+};
+
+export type UploadHostCarPhotoResult =
+  | { ok: true; photo: UploadedHostCarPhoto }
+  | { ok: false; error: string };
+
+export const uploadHostCarPhoto = createServerFn({ method: "POST" })
+  .validator((input: unknown) => input)
+  .handler(async ({ data }): Promise<UploadHostCarPhotoResult> => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+
+    try {
+      const payload = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      const fileName = String(payload.fileName ?? "car-photo.jpg").trim().slice(0, 180) || "car-photo.jpg";
+      const contentType = String(payload.contentType ?? "").trim();
+      const base64Data = String(payload.base64Data ?? "").trim();
+
+      if (contentType !== "image/jpeg" && contentType !== "image/png" && contentType !== "image/webp") {
+        return { ok: false, error: "Only JPEG, PNG, and WebP images are allowed." };
+      }
+      if (!base64Data) {
+        return { ok: false, error: "Photo payload is empty." };
+      }
+
+      const buffer = Buffer.from(base64Data, "base64");
+      const byteSize = buffer.byteLength;
+      const { uploadImageToStorage } = await import("./storage.server.ts");
+      const stored = await uploadImageToStorage(
+        {
+          fileName,
+          contentType,
+          byteSize,
+          buffer,
+        },
+        { folderPrefix: "host-cars" },
+      );
+
+      return {
+        ok: true,
+        photo: {
+          storageKey: stored.storageKey,
+          publicUrl: stored.publicUrl,
+          fileName,
+          contentType,
+          byteSize: stored.byteSize,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "Could not upload photo.",
+      };
+    }
+  });
+
+export const discardHostCarPhotos = createServerFn({ method: "POST" })
+  .validator((input: { storageKeys: string[] }) => ({
+    storageKeys: Array.isArray(input?.storageKeys) ? input.storageKeys.map((k) => String(k)) : [],
+  }))
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+
+    const { discardHostCarPhotosInStorage } = await import("./admin.server.ts");
+    const result = await discardHostCarPhotosInStorage(data.storageKeys);
+    return { ok: true, ...result };
+  });
+
+export const submitHostCarEnquiry = createServerFn({ method: "POST" })
+  .validator((input: unknown) => input)
+  .handler(async ({ data }): Promise<EnquiryResult> => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+
+    const ipHash = await clientIpHash();
+    const sql = await sqlClient();
+    const { createHostCarEnquiryInDb } = await import("./admin.server.ts");
+    const result = await createHostCarEnquiryInDb(sql, data, ipHash);
+    if (result.ok) {
+      const { logInfo } = await import("./log.server.ts");
+      logInfo("enquiry.host_car.created", { id: result.id, photoCount: result.photoCount });
+      return { ok: true, id: result.id };
     }
     return result;
   });
@@ -393,7 +513,7 @@ export async function sitemapEntries(): Promise<{ loc: string; lastmod: string |
   const sql = await sqlClient();
   const vehicles = await sql.query<{ slug: string; updated_at: unknown }>(PUBLIC_SITEMAP_VEHICLES_SQL);
   const posts = await sql.query<{ slug: string; updated_at: unknown }>(PUBLIC_SITEMAP_POSTS_SQL);
-  const staticPaths = ["/", "/vehicles", "/blog", "/faq", "/testimonials", "/contact"];
+  const staticPaths = ["/", "/vehicles", "/host-my-car", "/collaborate", "/blog", "/faq", "/testimonials", "/contact"];
   return [
     ...staticPaths.map((loc) => ({ loc, lastmod: null })),
     ...vehicles.map((row) => ({ loc: `/vehicles/${row.slug}`, lastmod: day(row.updated_at) })),

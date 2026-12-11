@@ -4,11 +4,13 @@ import { SiteShell } from "@/components/site/shell";
 import { SocialIconLinks } from "@/components/site/social-icons";
 import { BRAND_NAME, DEFAULT_DESCRIPTION } from "@/lib/showbizz/brand";
 import { getContactPage } from "@/lib/showbizz/content";
-import { enquiryWhatsAppHref, sameAs } from "@/lib/showbizz/present";
+import { enquiryWhatsAppHref, sameAs, subscriptionWhatsAppHref } from "@/lib/showbizz/present";
 import { mailtoHref, telHref } from "@/lib/showbizz/settings";
 import { documentHead, metaDescription, rentalBusinessLd } from "@/lib/showbizz/seo";
 
 export const Route = createFileRoute("/contact")({
+  validateSearch: (search: Record<string, unknown>): { topic?: "subscription" } =>
+    search.topic === "subscription" ? { topic: "subscription" } : {},
   loader: () => getContactPage(),
   head: ({ loaderData }) =>
     documentHead({
@@ -32,9 +34,13 @@ export const Route = createFileRoute("/contact")({
 
 function ContactPage() {
   const data = Route.useLoaderData();
+  const search = Route.useSearch();
   const phone = telHref(data.settings.publicPhone);
   const email = mailtoHref(data.settings.publicEmail);
-  const whatsApp = enquiryWhatsAppHref(data.settings);
+  const whatsApp =
+    search.topic === "subscription"
+      ? subscriptionWhatsAppHref(data.settings)
+      : enquiryWhatsAppHref(data.settings);
 
   return (
     <SiteShell settings={data.settings}>
@@ -116,7 +122,7 @@ function ContactPage() {
           </div>
 
           <div className="motion-enter-delay-1">
-            <EnquiryForm whatsAppHref={whatsApp} />
+            <EnquiryForm whatsAppHref={whatsApp} topic={search.topic} />
           </div>
         </div>
       </section>

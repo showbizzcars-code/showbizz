@@ -75,13 +75,19 @@ export function validateImageInput(
   return { ok: true };
 }
 
-export function generateStorageKey(fileName: string, contentType: string): string {
+export type StorageFolderPrefix = "vehicles" | "host-cars";
+
+export function generateStorageKey(
+  fileName: string,
+  contentType: string,
+  prefix: StorageFolderPrefix = "vehicles",
+): string {
   const ext = contentType === "image/jpeg" ? "jpg" : contentType === "image/png" ? "png" : "webp";
   const hash = createHash("sha256")
     .update(fileName + randomBytes(16).toString("hex") + Date.now())
     .digest("hex")
     .slice(0, 16);
-  return `vehicles/${Date.now()}-${hash}.${ext}`;
+  return `${prefix}/${Date.now()}-${hash}.${ext}`;
 }
 
 function getBlobToken(): string | undefined {
@@ -98,16 +104,31 @@ export function isValidStorageKey(storageKey: string): boolean {
   return /^[a-zA-Z0-9/_.-]+$/.test(trimmed) && !trimmed.includes("..");
 }
 
+export function isHostCarStorageKey(storageKey: string): boolean {
+  const trimmed = storageKey.trim();
+  if (!isValidStorageKey(trimmed)) return false;
+  if (trimmed.startsWith("host-cars/")) return true;
+  if (trimmed.startsWith("https://")) {
+    try {
+      const url = new URL(trimmed);
+      return url.pathname.includes("/host-cars/");
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export async function uploadImageToStorage(
   input: ImageUploadInput,
-  options?: { adapter?: BlobAdapter },
+  options?: { adapter?: BlobAdapter; folderPrefix?: StorageFolderPrefix },
 ): Promise<StoredImageResult> {
   const validation = validateImageInput(input.contentType, input.byteSize, input.buffer);
   if (!validation.ok) {
     throw new Error(validation.error);
   }
 
-  const pathname = generateStorageKey(input.fileName, input.contentType);
+  const pathname = generateStorageKey(input.fileName, input.contentType, options?.folderPrefix ?? "vehicles");
   const token = getBlobToken();
   const adapter = options?.adapter ?? defaultBlobAdapter;
 

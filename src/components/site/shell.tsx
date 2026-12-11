@@ -7,7 +7,8 @@ import { mailtoHref, telHref, type PublicSettings } from "@/lib/showbizz/setting
 const NAV = [
   { to: "/vehicles", label: "Cars" },
   { to: "/blog", label: "Blog" },
-  { to: "/faq", label: "Questions" },
+  { to: "/host-my-car", label: "Host my car" },
+  { to: "/collaborate", label: "Collaborate" },
   { to: "/contact", label: "Contact" },
 ] as const;
 
@@ -61,7 +62,7 @@ export function SiteShell({
           </Link>
 
           {/* Zone 2: Primary single-line navigation */}
-          <nav aria-label="Primary" className="hidden items-center gap-2 md:flex">
+          <nav aria-label="Primary" className="hidden items-center gap-1 lg:gap-2 md:flex">
             {NAV.map((item) => {
               const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
               return (
@@ -69,7 +70,7 @@ export function SiteShell({
                   key={item.to}
                   to={item.to}
                   data-active={active ? "true" : "false"}
-                  className="lux-nav-link inline-flex min-h-10 items-center whitespace-nowrap px-3 text-sm font-medium text-[#c0c5cb] transition-colors duration-200 hover:text-ink"
+                  className="lux-nav-link inline-flex min-h-10 shrink-0 items-center whitespace-nowrap px-2.5 text-sm font-medium text-[#c0c5cb] transition-colors duration-200 hover:text-ink lg:px-3"
                 >
                   {item.label}
                 </Link>
@@ -81,7 +82,7 @@ export function SiteShell({
           <div className="flex shrink-0 items-center gap-3">
             <Link
               to="/contact"
-              className="hidden h-10 items-center whitespace-nowrap rounded-control bg-accent px-4 text-xs font-semibold tracking-wide text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98] md:inline-flex"
+              className="hidden h-10 shrink-0 items-center whitespace-nowrap rounded-control bg-accent px-4 text-xs font-semibold tracking-wide text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98] md:inline-flex"
             >
               Send an enquiry
             </Link>
@@ -183,6 +184,21 @@ export function SiteShell({
                 <SocialIconLinks settings={settings} size="sm" />
               </div>
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-line/70 pt-4 text-sm">
+                <li>
+                  <Link to="/host-my-car" className="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent">
+                    Host my car
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/collaborate" className="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent">
+                    Collaborate
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/faq" className="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent">
+                    Questions
+                  </Link>
+                </li>
                 <li>
                   <Link to="/testimonials" className="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-accent">
                     Customer reviews

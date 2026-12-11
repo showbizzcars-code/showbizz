@@ -49,3 +49,30 @@ export function enquiryWhatsAppHref(settings: PublicSettings, vehicleTitle?: str
     : `Hello, I sent an enquiry on the ${BRAND_NAME} website.`;
   return whatsAppHref(settings.whatsappE164, text);
 }
+
+export function collaborateWhatsAppHref(
+  settings: PublicSettings,
+  track: "car_business_partnership" | "creative_collaboration" | "general" = "general",
+): string | null {
+  const text =
+    track === "car_business_partnership"
+      ? `Hello, I submitted a Car Business Partnership enquiry on the ${BRAND_NAME} website.`
+      : track === "creative_collaboration"
+        ? `Hello, I submitted a Creative Collaboration enquiry on the ${BRAND_NAME} website.`
+        : `Hello, I would like to discuss a partnership or collaboration with ${BRAND_NAME}.`;
+  return whatsAppHref(settings.whatsappE164, text);
+}
+
+export function hostCarWhatsAppHref(settings: PublicSettings, carLabel?: string): string | null {
+  const text = carLabel
+    ? `Hello, I submitted my car (${carLabel}) through Host My Car on the ${BRAND_NAME} website.`
+    : `Hello, I submitted my car through Host My Car on the ${BRAND_NAME} website.`;
+  return whatsAppHref(settings.whatsappE164, text);
+}
+
+export function subscriptionWhatsAppHref(settings: PublicSettings): string | null {
+  return whatsAppHref(
+    settings.whatsappE164,
+    `Hello, I would like to enquire about luxury car monthly subscriptions at ${BRAND_NAME}.`,
+  );
+}

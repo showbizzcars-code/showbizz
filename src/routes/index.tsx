@@ -298,8 +298,152 @@ function Home() {
         </div>
       </section>
 
-      {/* 4. CLIENT VOICES & QUESTIONS */}
+      {/* 4. LUXURY CAR SUBSCRIPTION & MONTHLY RENTALS */}
       <section className="mx-auto max-w-6xl px-5 py-16 sm:px-7 md:py-20">
+        <Reveal>
+          <div className="grid gap-10 border-b border-line pb-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-12">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">
+                Luxury Car Subscription
+              </p>
+              <h2 className="mt-3 font-display text-3xl text-ink sm:text-4xl">
+                Drive a luxury car monthly without long-term ownership lock-in.
+              </h2>
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted">
+                Designed for founders, corporate executives, and discerning drivers, monthly rental
+                subscriptions provide predictable multi-month access to vetted vehicles without loan
+                down payments, depreciation exposure, or resale friction.
+              </p>
+
+              <div className="mt-7 grid gap-4 sm:grid-cols-2">
+                {[
+                  {
+                    title: "Predictable Monthly Structure",
+                    copy: "Consolidated monthly access tailored for business, executive, and extended city requirements.",
+                  },
+                  {
+                    title: "Zero Ownership Friction",
+                    copy: "Avoid multi-year financing commitments, registration overhead, and long-term depreciation risk.",
+                  },
+                  {
+                    title: "Concierge Flexibility",
+                    copy: "Discuss monthly tenure extensions, chauffeur or self-drive suitability, and vehicle transitions.",
+                  },
+                  {
+                    title: "Curated Executive Fleet",
+                    copy: "Matched manually by our desk based on vehicle category, availability, and intended driving schedule.",
+                  },
+                ].map((item) => (
+                  <div key={item.title} className="rounded-card border border-line bg-surface/70 p-4">
+                    <h3 className="font-display text-lg text-ink">{item.title}</h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.copy}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3.5">
+                <Link
+                  to="/contact"
+                  search={{ topic: "subscription" }}
+                  className="group inline-flex h-11 items-center gap-2 rounded-control bg-accent px-5 text-sm font-semibold text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98]"
+                >
+                  <span>Send subscription enquiry</span>
+                  <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/vehicles"
+                  className="inline-flex h-11 items-center rounded-control border border-line bg-surface/80 px-5 text-sm font-medium text-ink transition hover:border-muted"
+                >
+                  Explore available cars
+                </Link>
+              </div>
+            </div>
+
+            <div className="space-y-6 rounded-card border border-line bg-[#15181b] p-6 sm:p-7">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+                  How Rental Subscription Works
+                </p>
+                <ol className="mt-4 space-y-4">
+                  {[
+                    [
+                      "01",
+                      "Share preference & monthly tenure",
+                      "Tell our team your preferred vehicle class, expected duration, and monthly travel requirements.",
+                    ],
+                    [
+                      "02",
+                      "Review tailored quote & terms",
+                      "Receive confirmed availability, monthly rental pricing in INR (₹), security deposit, and kilometer limits.",
+                    ],
+                    [
+                      "03",
+                      "Complete verification & contract",
+                      "Sign the formal subscription agreement and complete KYC verification before handover.",
+                    ],
+                  ].map(([num, title, desc]) => (
+                    <li key={num} className="flex gap-4 border-t border-line/80 pt-3.5 first:border-t-0 first:pt-0">
+                      <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-muted">{num}</span>
+                      <div>
+                        <h3 className="font-display text-lg text-ink">{title}</h3>
+                        <p className="mt-1 text-xs leading-relaxed text-muted">{desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="border-t border-line pt-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+                  Inclusions & Contractual Terms
+                </p>
+                <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[#c8cdd3]">
+                  <li>· Scheduled routine servicing and preventive maintenance coordination per agreement.</li>
+                  <li>· Valid vehicle insurance framework and roadside assistance coverage terms defined in writing.</li>
+                  <li>· Clear monthly kilometer allowances, excess-usage rates, refundable security deposit, and permitted territory terms.</li>
+                  <li>· Website enquiries do not confirm a subscription or process payments prior to staff verification.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </Reveal>
+
+        {/* HOST YOUR CAR & PARTNERSHIPS BAND */}
+        <Reveal delayMs={70}>
+          <div className="mt-12 grid gap-6 rounded-card border border-line bg-surface/75 p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">
+                Own a Luxury Car or Exploring Partnerships?
+              </p>
+              <h2 className="mt-2 font-display text-2xl text-ink sm:text-3xl">
+                Host your car or collaborate with {BRAND_NAME}.
+              </h2>
+              <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-muted">
+                Submit your vehicle details and photos for manual staff evaluation, or explore revenue-sharing,
+                fixed-rental, and creative production collaborations.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 lg:justify-end">
+              <Link
+                to="/host-my-car"
+                className="group inline-flex h-11 items-center gap-2 rounded-control bg-accent px-5 text-sm font-semibold text-accent-fg transition hover:bg-white"
+              >
+                <span>Host my car</span>
+                <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/collaborate"
+                className="inline-flex h-11 items-center rounded-control border border-line bg-[#101214] px-5 text-sm font-medium text-ink transition hover:border-muted"
+              >
+                Collaborate
+              </Link>
+            </div>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* 5. CLIENT VOICES & QUESTIONS */}
+      <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-7 md:pb-20">
         <div className="grid gap-12 lg:grid-cols-2 lg:gap-14">
           <Reveal>
             <div>

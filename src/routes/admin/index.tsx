@@ -820,9 +820,59 @@ function VehiclesTab({ onMutate }: { onMutate: () => Promise<void> }) {
 
 // --- ENQUIRIES TAB ---
 type EnquiryRow = Awaited<ReturnType<typeof adminListEnquiries>>[number];
+type EnquiryFilter =
+  | "all"
+  | "booking"
+  | "host_car"
+  | "car_business_partnership"
+  | "creative_collaboration";
+
+const ENQUIRY_TABS: Array<{ id: EnquiryFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "booking", label: "Booking" },
+  { id: "host_car", label: "Host My Car" },
+  { id: "car_business_partnership", label: "Car Business Partnership" },
+  { id: "creative_collaboration", label: "Creative Collaboration" },
+];
+
+function enquiryCategoryLabel(category: string): string {
+  switch (category) {
+    case "host_car":
+      return "Host My Car";
+    case "car_business_partnership":
+      return "Car Business Partnership";
+    case "creative_collaboration":
+      return "Creative Collaboration";
+    default:
+      return "Booking";
+  }
+}
+
+function safeExternalLink(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function metaString(meta: Record<string, unknown>, key: string): string | null {
+  const val = meta[key];
+  if (val === null || val === undefined) return null;
+  const text = String(val).trim();
+  return text ? text : null;
+}
 
 function EnquiriesTab({ onMutate }: { onMutate: () => Promise<void> }) {
   const [enquiries, setEnquiries] = useState<EnquiryRow[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState<EnquiryFilter>("all");
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
@@ -854,70 +904,200 @@ function EnquiriesTab({ onMutate }: { onMutate: () => Promise<void> }) {
     }
   };
 
+  const countsByCategory: Record<EnquiryFilter, number> = {
+    all: enquiries.length,
+    booking: enquiries.filter((e) => e.category === "booking").length,
+    host_car: enquiries.filter((e) => e.category === "host_car").length,
+    car_business_partnership: enquiries.filter((e) => e.category === "car_business_partnership").length,
+    creative_collaboration: enquiries.filter((e) => e.category === "creative_collaboration").length,
+  };
+
+  const visibleEnquiries =
+    categoryFilter === "all" ? enquiries : enquiries.filter((e) => e.category === categoryFilter);
+
   return (
     <section>
-      <h2 className="mb-6 text-xl font-bold">Booking Enquiries</h2>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold">Enquiries</h2>
+        <div role="tablist" aria-label="Filter enquiries by category" className="flex flex-wrap gap-1.5">
+          {ENQUIRY_TABS.map((tab) => {
+            const active = categoryFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCategoryFilter(tab.id)}
+                className={`rounded-control px-3 py-1.5 text-xs font-medium whitespace-nowrap transition ${
+                  active
+                    ? "bg-accent text-accent-fg"
+                    : "border border-line bg-surface text-muted hover:text-ink"
+                }`}
+              >
+                {tab.label} ({countsByCategory[tab.id]})
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <FeedbackBanner feedback={feedback} />
       {loading ? (
         <div className="h-24 animate-pulse rounded-card bg-line" />
       ) : (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[780px] text-left text-sm">
             <thead className="border-b border-line bg-bg text-xs uppercase text-muted">
               <tr>
                 <th className="p-3">Contact</th>
-                <th className="p-3">Vehicle & Dates</th>
-                <th className="p-3">Message</th>
+                <th className="p-3">Category & Summary</th>
+                <th className="p-3">Message & Photos</th>
                 <th className="p-3">Status</th>
                 <th className="p-3 text-right">Update</th>
               </tr>
             </thead>
             <tbody>
-              {enquiries.map((eq) => (
-                <tr key={eq.id} className="border-b border-line align-top last:border-0 hover:bg-bg/50">
-                  <td className="p-3">
-                    <p className="font-medium">{eq.contact_name}</p>
-                    <p className="text-xs text-muted">{eq.phone}</p>
-                    <p className="text-xs text-muted">{eq.email || "No email"}</p>
-                  </td>
-                  <td className="p-3">
-                    <p className="font-medium">{eq.vehicle_title || "General Enquiry"}</p>
-                    {eq.start_on || eq.end_on ? (
-                      <p className="mt-1 text-xs tabular-nums text-muted">
-                        {eq.start_on || "?"} → {eq.end_on || "?"}
+              {visibleEnquiries.map((eq) => {
+                const meta = eq.metadata ?? {};
+                const portfolioHref = safeExternalLink(meta.portfolioUrl);
+                return (
+                  <tr key={eq.id} className="border-b border-line align-top last:border-0 hover:bg-bg/50">
+                    <td className="p-3">
+                      <p className="font-medium">{eq.contact_name}</p>
+                      <p className="text-xs text-muted">{eq.phone}</p>
+                      <p className="text-xs text-muted">{eq.email || "No email"}</p>
+                    </td>
+                    <td className="p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                        {enquiryCategoryLabel(eq.category)}
                       </p>
-                    ) : (
-                      <p className="mt-1 text-xs text-muted">No dates specified</p>
-                    )}
-                  </td>
-                  <td className="max-w-sm whitespace-pre-wrap p-3 text-xs">{eq.message}</td>
-                  <td className="p-3">
-                    <span
-                      className={`rounded px-2 py-1 text-xs font-semibold ${
-                        eq.status === "new" ? "bg-accent/20 text-accent" : "bg-line text-ink"
-                      }`}
-                    >
-                      {eq.status.replace("_", " ")}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right">
-                    <select
-                      aria-label={`Status for ${eq.contact_name}`}
-                      value={eq.status}
-                      onChange={(e) => handleStatusChange(eq.id, e.target.value)}
-                      className="rounded-control border border-line bg-bg p-1.5 text-xs"
-                    >
-                      <option value="new">New</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="closed">Closed</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-              {enquiries.length === 0 && (
+                      {eq.category === "booking" ? (
+                        <>
+                          <p className="mt-1 font-medium">{eq.vehicle_title || "General Enquiry"}</p>
+                          {eq.start_on || eq.end_on ? (
+                            <p className="mt-1 text-xs tabular-nums text-muted">
+                              {eq.start_on || "?"} → {eq.end_on || "?"}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-xs text-muted">No dates specified</p>
+                          )}
+                        </>
+                      ) : eq.category === "host_car" ? (
+                        <div className="mt-1 space-y-0.5 text-xs">
+                          <p className="font-medium text-ink">
+                            {[metaString(meta, "manufacturer"), metaString(meta, "model")]
+                              .filter(Boolean)
+                              .join(" ") || "Owner Vehicle"}{" "}
+                            {metaString(meta, "modelYear") ? `(${metaString(meta, "modelYear")})` : ""}
+                          </p>
+                          <p className="text-muted">
+                            {[
+                              metaString(meta, "transmission"),
+                              metaString(meta, "fuel"),
+                              meta.odometerKm != null ? `${Number(meta.odometerKm).toLocaleString("en-IN")} km` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          {metaString(meta, "registrationState") ? (
+                            <p className="text-muted">Reg: {metaString(meta, "registrationState")}</p>
+                          ) : null}
+                        </div>
+                      ) : eq.category === "car_business_partnership" ? (
+                        <div className="mt-1 space-y-0.5 text-xs">
+                          <p className="font-medium text-ink">
+                            {metaString(meta, "rentalArrangementLabel") || "Partnership"}
+                          </p>
+                          {metaString(meta, "preferredVehicle") ? (
+                            <p className="text-muted">Vehicle: {metaString(meta, "preferredVehicle")}</p>
+                          ) : null}
+                          {metaString(meta, "acquisitionBudget") ? (
+                            <p className="text-muted">Budget: {metaString(meta, "acquisitionBudget")}</p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <div className="mt-1 space-y-0.5 text-xs">
+                          <p className="font-medium text-ink">
+                            {metaString(meta, "collaborationTypeLabel") || "Creative Collaboration"}
+                          </p>
+                          {metaString(meta, "portfolioUrl") ? (
+                            portfolioHref ? (
+                              <a
+                                href={portfolioHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block max-w-[220px] truncate text-accent underline"
+                              >
+                                {metaString(meta, "portfolioUrl")}
+                              </a>
+                            ) : (
+                              <p className="max-w-[220px] truncate text-muted">{metaString(meta, "portfolioUrl")}</p>
+                            )
+                          ) : null}
+                        </div>
+                      )}
+                    </td>
+                    <td className="max-w-sm p-3 text-xs">
+                      <p className="whitespace-pre-wrap">{eq.message}</p>
+                      {eq.photos && eq.photos.length > 0 ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {eq.photos.map((photo) =>
+                            photo.public_url ? (
+                              <a
+                                key={photo.id}
+                                href={photo.public_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block overflow-hidden rounded border border-line bg-bg"
+                                title={photo.file_name || "View owner photo"}
+                              >
+                                <img
+                                  src={photo.public_url}
+                                  alt={photo.file_name || "Owner uploaded car photo"}
+                                  className="h-14 w-20 object-cover"
+                                />
+                              </a>
+                            ) : (
+                              <span
+                                key={photo.id}
+                                className="inline-flex h-14 items-center rounded border border-line bg-bg px-2 text-[10px] text-muted"
+                              >
+                                {photo.file_name || photo.storage_key}
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="p-3">
+                      <span
+                        className={`rounded px-2 py-1 text-xs font-semibold ${
+                          eq.status === "new" ? "bg-accent/20 text-accent" : "bg-line text-ink"
+                        }`}
+                      >
+                        {eq.status.replace("_", " ")}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right">
+                      <select
+                        aria-label={`Status for ${eq.contact_name}`}
+                        value={eq.status}
+                        onChange={(e) => handleStatusChange(eq.id, e.target.value)}
+                        className="rounded-control border border-line bg-bg p-1.5 text-xs"
+                      >
+                        <option value="new">New</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="closed">Closed</option>
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
+              {visibleEnquiries.length === 0 && (
                 <tr>
                   <td colSpan={5} className="p-6 text-center text-muted">
-                    No booking enquiries received yet.
+                    No enquiries found in this category.
                   </td>
                 </tr>
               )}

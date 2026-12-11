@@ -73,6 +73,225 @@ export function parseEnquiry(
   return { ok: true, value: parsed.data };
 }
 
+export const ENQUIRY_CATEGORIES = [
+  "booking",
+  "host_car",
+  "car_business_partnership",
+  "creative_collaboration",
+] as const;
+
+export type EnquiryCategory = (typeof ENQUIRY_CATEGORIES)[number];
+
+export function isEnquiryCategory(value: unknown): value is EnquiryCategory {
+  return typeof value === "string" && (ENQUIRY_CATEGORIES as readonly string[]).includes(value);
+}
+
+export const RENTAL_ARRANGEMENT_OPTIONS = [
+  { value: "revenue_sharing", label: "Revenue Sharing" },
+  { value: "fixed_rental", label: "Fixed Rental" },
+  { value: "business_guidance", label: "Business Guidance" },
+  { value: "open_to_discuss", label: "Open to discussing options" },
+] as const;
+
+export const COLLABORATION_TYPE_OPTIONS = [
+  { value: "creators_influencers", label: "Creators and Influencers" },
+  { value: "film_production", label: "Film and Production Partnerships" },
+  { value: "brand_agency", label: "Brand and Agency Collaborations" },
+  { value: "events_experiences", label: "Events and Experiences" },
+  { value: "other", label: "Other Creative Project" },
+] as const;
+
+function hasSafeLinkOrHandle(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return false;
+  return true;
+}
+
+export const carBusinessEnquirySchema = z
+  .object({
+    contactName: z.string().trim().min(2, "Enter your contact name.").max(80),
+    phone: z
+      .string()
+      .trim()
+      .transform(normalizePhone)
+      .refine((phone) => /^\+?\d{8,15}$/.test(phone), "Enter a phone number of 8 to 15 digits."),
+    email: z.string().trim().email("Enter a valid email address.").max(120),
+    acquisitionBudget: z
+      .string()
+      .trim()
+      .min(2, "Enter your vehicle acquisition budget.")
+      .max(120, "Budget must be 120 characters or fewer."),
+    rentalArrangement: z.enum([
+      "revenue_sharing",
+      "fixed_rental",
+      "business_guidance",
+      "open_to_discuss",
+    ]),
+    preferredVehicle: z
+      .string()
+      .trim()
+      .min(2, "Enter your preferred vehicle or category.")
+      .max(120, "Preferred vehicle must be 120 characters or fewer."),
+    proposalDetails: z
+      .string()
+      .trim()
+      .min(10, "Share a few details about your business proposal.")
+      .max(1600, "Proposal details must be 1,600 characters or fewer."),
+    companyWebsite: z.string().optional().default(""),
+  })
+  .superRefine((value, ctx) => {
+    if (value.companyWebsite.trim() !== "") {
+      ctx.addIssue({ code: "custom", message: "Could not send the enquiry.", path: ["companyWebsite"] });
+    }
+  });
+
+export type CarBusinessEnquiryInput = z.infer<typeof carBusinessEnquirySchema>;
+
+export function parseCarBusinessEnquiry(
+  input: unknown,
+): { ok: true; value: CarBusinessEnquiryInput } | { ok: false; error: string } {
+  const parsed = carBusinessEnquirySchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the business enquiry form and try again." };
+  }
+  return { ok: true, value: parsed.data };
+}
+
+export const creativeCollaborationEnquirySchema = z
+  .object({
+    contactName: z.string().trim().min(2, "Enter your contact name.").max(80),
+    phone: z
+      .string()
+      .trim()
+      .transform(normalizePhone)
+      .refine((phone) => /^\+?\d{8,15}$/.test(phone), "Enter a phone number of 8 to 15 digits."),
+    email: z.string().trim().email("Enter a valid email address.").max(120),
+    collaborationType: z.enum([
+      "creators_influencers",
+      "film_production",
+      "brand_agency",
+      "events_experiences",
+      "other",
+    ]),
+    portfolioUrl: z
+      .string()
+      .trim()
+      .min(3, "Share your portfolio URL or social profile handle.")
+      .max(300, "Portfolio or profile link must be 300 characters or fewer.")
+      .refine(hasSafeLinkOrHandle, "Enter a valid portfolio link or social handle."),
+    projectConcept: z
+      .string()
+      .trim()
+      .min(10, "Describe your project concept.")
+      .max(1200, "Project concept must be 1,200 characters or fewer."),
+    additionalDetails: z
+      .string()
+      .trim()
+      .max(800, "Additional details must be 800 characters or fewer.")
+      .optional()
+      .default(""),
+    companyWebsite: z.string().optional().default(""),
+  })
+  .superRefine((value, ctx) => {
+    if (value.companyWebsite.trim() !== "") {
+      ctx.addIssue({ code: "custom", message: "Could not send the enquiry.", path: ["companyWebsite"] });
+    }
+  });
+
+export type CreativeCollaborationEnquiryInput = z.infer<typeof creativeCollaborationEnquirySchema>;
+
+export function parseCreativeCollaborationEnquiry(
+  input: unknown,
+): { ok: true; value: CreativeCollaborationEnquiryInput } | { ok: false; error: string } {
+  const parsed = creativeCollaborationEnquirySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Check the collaboration enquiry form and try again.",
+    };
+  }
+  return { ok: true, value: parsed.data };
+}
+
+export const hostCarPhotoSchema = z.object({
+  storageKey: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .refine((val) => {
+      if (val.includes("..")) return false;
+      if (val.startsWith("host-cars/")) return /^[a-zA-Z0-9/_.-]+$/.test(val);
+      if (val.startsWith("https://")) {
+        try {
+          const url = new URL(val);
+          return url.protocol === "https:" && !url.username && !url.password && url.pathname.includes("/host-cars/");
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    }, "Uploaded photo reference is not valid."),
+  fileName: z.string().trim().max(180).default(""),
+  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  byteSize: z.number().int().min(1).max(5_000_000),
+});
+
+export const hostCarEnquirySchema = z
+  .object({
+    contactName: z.string().trim().min(2, "Enter your contact name.").max(80),
+    phone: z
+      .string()
+      .trim()
+      .transform(normalizePhone)
+      .refine((phone) => /^\+?\d{8,15}$/.test(phone), "Enter a phone number of 8 to 15 digits."),
+    email: z.string().trim().email("Enter a valid email address.").max(120),
+    manufacturer: z.string().trim().min(1, "Enter the vehicle brand / manufacturer.").max(80),
+    model: z.string().trim().min(1, "Enter the vehicle model.").max(80),
+    modelYear: z.coerce
+      .number()
+      .int("Enter a valid model year.")
+      .min(1980, "Model year must be 1980 or newer.")
+      .max(2100, "Enter a valid model year."),
+    transmission: z.enum(["automatic", "manual"]),
+    fuel: z.string().trim().min(1, "Enter the fuel type.").max(40),
+    odometerKm: z.coerce
+      .number()
+      .int("Enter odometer reading as a whole number in km.")
+      .min(0, "Odometer reading cannot be negative.")
+      .max(1_000_000, "Enter a realistic odometer reading."),
+    registrationState: z.string().trim().min(2, "Enter the registration state.").max(60),
+    notes: z
+      .string()
+      .trim()
+      .max(1200, "Additional notes must be 1,200 characters or fewer.")
+      .optional()
+      .default(""),
+    photos: z.array(hostCarPhotoSchema).max(12, "Upload up to 12 vehicle photos.").default([]),
+    companyWebsite: z.string().optional().default(""),
+  })
+  .superRefine((value, ctx) => {
+    if (value.companyWebsite.trim() !== "") {
+      ctx.addIssue({ code: "custom", message: "Could not send the enquiry.", path: ["companyWebsite"] });
+    }
+  });
+
+export type HostCarEnquiryInput = z.infer<typeof hostCarEnquirySchema>;
+
+export function parseHostCarEnquiry(
+  input: unknown,
+): { ok: true; value: HostCarEnquiryInput } | { ok: false; error: string } {
+  const parsed = hostCarEnquirySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Check your car details and try again.",
+    };
+  }
+  return { ok: true, value: parsed.data };
+}
+
 function optionalText(value: unknown, max: number, label: string): { ok: true; value: string | null } | { ok: false; error: string } {
   if (value === null || value === undefined) return { ok: true, value: null };
   const trimmed = String(value).trim();

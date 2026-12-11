@@ -219,29 +219,15 @@ export const adminReorderVehicleImages = createServerFn({ method: "POST" })
 
 export const adminListEnquiries = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
+  .validator((input?: { category?: string }) => ({
+    category: typeof input?.category === "string" ? input.category : undefined,
+  }))
+  .handler(async ({ context, data }) => {
     await requirePermission(context.userId, "enquiry.read");
     const sql = await sqlClient();
-    const rows = await sql<Record<string, unknown>>`
-      select e.*, v.title as vehicle_title, v.slug as vehicle_slug
-      from enquiry e
-      left join vehicle v on e.vehicle_id = v.id
-      order by e.created_at desc
-    `;
-    return rows.map((r) => ({
-      id: String(r.id),
-      vehicle_id: r.vehicle_id ? String(r.vehicle_id) : null,
-      vehicle_slug: r.vehicle_slug ? String(r.vehicle_slug) : null,
-      contact_name: String(r.contact_name),
-      phone: String(r.phone),
-      email: r.email ? String(r.email) : null,
-      message: String(r.message),
-      start_on: r.start_on ? String(r.start_on) : null,
-      end_on: r.end_on ? String(r.end_on) : null,
-      status: String(r.status),
-      vehicle_title: r.vehicle_title ? String(r.vehicle_title) : null,
-      created_at: String(r.created_at),
-    }));
+    const { listEnquiriesInDb } = await import("./admin.server.ts");
+    const { publicImageUrl } = await import("./server-env.server.ts");
+    return listEnquiriesInDb(sql, publicImageUrl, data?.category);
   });
 
 export const adminUpdateEnquiryStatus = createServerFn({ method: "POST" })

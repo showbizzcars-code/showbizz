@@ -1,25 +1,34 @@
 import type { Sql } from "../db.ts";
-import { parseEnquiry, parsePostInput, parseSettingsInput, parseVehicleInput } from "./validate.ts";
+import {
+  COLLABORATION_TYPE_OPTIONS,
+  RENTAL_ARRANGEMENT_OPTIONS,
+  isEnquiryCategory,
+  parseCarBusinessEnquiry,
+  parseCreativeCollaborationEnquiry,
+  parseEnquiry,
+  parseHostCarEnquiry,
+  parsePostInput,
+  parseSettingsInput,
+  parseVehicleInput,
+  type EnquiryCategory,
+} from "./validate.ts";
 import { ENQUIRY_HOURLY_LIMIT, ENQUIRY_IP_HOURLY_LIMIT, PUBLIC_SETTING_KEYS } from "./brand.ts";
 import {
   uploadImageToStorage,
   deleteImageFromStorage,
+  isHostCarStorageKey,
   recordPendingStorageCleanup,
   type BlobAdapter,
 } from "./storage.server.ts";
 
-export async function createEnquiryInDb(
+async function checkEnquiryRateLimits(
   sql: Sql,
-  data: unknown,
-  ipHash: string | null = null,
-): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const parsed = parseEnquiry(data);
-  if (!parsed.ok) return parsed;
-  const input = parsed.value;
-
+  phone: string,
+  ipHash: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const phoneCount = await sql<{ n: number }>`
     select count(*) as n from enquiry
-    where phone = ${input.phone} and created_at > now() - interval '1 hour'
+    where phone = ${phone} and created_at > now() - interval '1 hour'
   `;
   if (Number(phoneCount[0]?.n ?? 0) >= ENQUIRY_HOURLY_LIMIT) {
     return { ok: false, error: "Please wait before sending another enquiry." };
@@ -35,6 +44,21 @@ export async function createEnquiryInDb(
     }
   }
 
+  return { ok: true };
+}
+
+export async function createEnquiryInDb(
+  sql: Sql,
+  data: unknown,
+  ipHash: string | null = null,
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const parsed = parseEnquiry(data);
+  if (!parsed.ok) return parsed;
+  const input = parsed.value;
+
+  const allowed = await checkEnquiryRateLimits(sql, input.phone, ipHash);
+  if (!allowed.ok) return allowed;
+
   let vehicleId: string | null = null;
   if (input.vehicleSlug) {
     const found = await sql<{ id: string }>`
@@ -47,6 +71,7 @@ export async function createEnquiryInDb(
   const duplicate = await sql<{ id: string }>`
     select id from enquiry
     where phone = ${input.phone}
+      and category = 'booking'
       and coalesce(vehicle_id, '') = ${vehicleId ?? ""}
       and message = ${input.message}
       and created_at > now() - interval '10 minutes'
@@ -59,10 +84,11 @@ export async function createEnquiryInDb(
   const id = crypto.randomUUID();
   await sql`
     insert into enquiry (
-      id, vehicle_id, contact_name, phone, email, message, start_on, end_on, status, ip_hash
+      id, vehicle_id, category, contact_name, phone, email, message, start_on, end_on, status, ip_hash, metadata
     ) values (
       ${id},
       ${vehicleId},
+      'booking',
       ${input.contactName},
       ${input.phone},
       ${input.email || null},
@@ -70,10 +96,388 @@ export async function createEnquiryInDb(
       ${input.startOn || null},
       ${input.endOn || null},
       'new',
-      ${ipHash}
+      ${ipHash},
+      '{}'::jsonb
     )
   `;
   return { ok: true, id };
+}
+
+function labelForArrangement(value: string): string {
+  return RENTAL_ARRANGEMENT_OPTIONS.find((item) => item.value === value)?.label ?? value;
+}
+
+function labelForCollaborationType(value: string): string {
+  return COLLABORATION_TYPE_OPTIONS.find((item) => item.value === value)?.label ?? value;
+}
+
+export async function createPartnershipEnquiryInDb(
+  sql: Sql,
+  rawPayload: unknown,
+  ipHash: string | null = null,
+): Promise<{ ok: true; id: string; category: EnquiryCategory } | { ok: false; error: string }> {
+  const bag = (rawPayload && typeof rawPayload === "object" ? rawPayload : {}) as Record<string, unknown>;
+  const type = bag.type === "creative_collaboration" ? "creative_collaboration" : "car_business_partnership";
+
+  if (type === "car_business_partnership") {
+    const parsed = parseCarBusinessEnquiry(bag);
+    if (!parsed.ok) return parsed;
+    const input = parsed.value;
+
+    const allowed = await checkEnquiryRateLimits(sql, input.phone, ipHash);
+    if (!allowed.ok) return allowed;
+
+    const arrangementLabel = labelForArrangement(input.rentalArrangement);
+    const message = [
+      `Arrangement: ${arrangementLabel}`,
+      `Budget: ${input.acquisitionBudget}`,
+      `Preferred vehicle: ${input.preferredVehicle}`,
+      `Proposal: ${input.proposalDetails}`,
+    ]
+      .join("\n")
+      .slice(0, 2000);
+
+    const duplicate = await sql<{ id: string }>`
+      select id from enquiry
+      where phone = ${input.phone}
+        and category = 'car_business_partnership'
+        and message = ${message}
+        and created_at > now() - interval '10 minutes'
+      limit 1
+    `;
+    if (duplicate[0]) {
+      return { ok: false, error: "You already sent this enquiry recently. Our team will reply shortly." };
+    }
+
+    const metadata = {
+      enquiryType: "car_business_partnership",
+      acquisitionBudget: input.acquisitionBudget,
+      rentalArrangement: input.rentalArrangement,
+      rentalArrangementLabel: arrangementLabel,
+      preferredVehicle: input.preferredVehicle,
+      proposalDetails: input.proposalDetails,
+    };
+
+    const id = crypto.randomUUID();
+    await sql`
+      insert into enquiry (
+        id, vehicle_id, category, contact_name, phone, email, message, status, ip_hash, metadata
+      ) values (
+        ${id},
+        null,
+        'car_business_partnership',
+        ${input.contactName},
+        ${input.phone},
+        ${input.email},
+        ${message},
+        'new',
+        ${ipHash},
+        ${JSON.stringify(metadata)}::jsonb
+      )
+    `;
+    return { ok: true, id, category: "car_business_partnership" };
+  }
+
+  const parsed = parseCreativeCollaborationEnquiry(bag);
+  if (!parsed.ok) return parsed;
+  const input = parsed.value;
+
+  const allowed = await checkEnquiryRateLimits(sql, input.phone, ipHash);
+  if (!allowed.ok) return allowed;
+
+  const typeLabel = labelForCollaborationType(input.collaborationType);
+  const message = [
+    `Collaboration type: ${typeLabel}`,
+    `Portfolio / Profile: ${input.portfolioUrl}`,
+    `Concept: ${input.projectConcept}`,
+    input.additionalDetails ? `Additional details: ${input.additionalDetails}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 2000);
+
+  const duplicate = await sql<{ id: string }>`
+    select id from enquiry
+    where phone = ${input.phone}
+      and category = 'creative_collaboration'
+      and message = ${message}
+      and created_at > now() - interval '10 minutes'
+    limit 1
+  `;
+  if (duplicate[0]) {
+    return { ok: false, error: "You already sent this enquiry recently. Our team will reply shortly." };
+  }
+
+  const metadata = {
+    enquiryType: "creative_collaboration",
+    collaborationType: input.collaborationType,
+    collaborationTypeLabel: typeLabel,
+    portfolioUrl: input.portfolioUrl,
+    projectConcept: input.projectConcept,
+    additionalDetails: input.additionalDetails || null,
+  };
+
+  const id = crypto.randomUUID();
+  await sql`
+    insert into enquiry (
+      id, vehicle_id, category, contact_name, phone, email, message, status, ip_hash, metadata
+    ) values (
+      ${id},
+      null,
+      'creative_collaboration',
+      ${input.contactName},
+      ${input.phone},
+      ${input.email},
+      ${message},
+      'new',
+      ${ipHash},
+      ${JSON.stringify(metadata)}::jsonb
+    )
+  `;
+  return { ok: true, id, category: "creative_collaboration" };
+}
+
+export async function createHostCarEnquiryInDb(
+  sql: Sql,
+  data: unknown,
+  ipHash: string | null = null,
+): Promise<{ ok: true; id: string; photoCount: number } | { ok: false; error: string }> {
+  const parsed = parseHostCarEnquiry(data);
+  if (!parsed.ok) return parsed;
+  const input = parsed.value;
+
+  const allowed = await checkEnquiryRateLimits(sql, input.phone, ipHash);
+  if (!allowed.ok) return allowed;
+
+  const vehicleHeadline = `${input.manufacturer} ${input.model} (${input.modelYear})`;
+  const message = [
+    `Vehicle: ${vehicleHeadline}`,
+    `Specs: ${input.transmission}, ${input.fuel}, ${input.odometerKm.toLocaleString("en-IN")} km`,
+    `Registration state: ${input.registrationState}`,
+    input.notes ? `Notes: ${input.notes}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 2000);
+
+  const duplicate = await sql<{ id: string }>`
+    select id from enquiry
+    where phone = ${input.phone}
+      and category = 'host_car'
+      and message = ${message}
+      and created_at > now() - interval '10 minutes'
+    limit 1
+  `;
+  if (duplicate[0]) {
+    return { ok: false, error: "You already sent this vehicle submission recently. Our team will reply shortly." };
+  }
+
+  const id = crypto.randomUUID();
+  const metadata = {
+    enquiryType: "host_car",
+    manufacturer: input.manufacturer,
+    model: input.model,
+    modelYear: input.modelYear,
+    transmission: input.transmission,
+    fuel: input.fuel,
+    odometerKm: input.odometerKm,
+    registrationState: input.registrationState,
+    notes: input.notes || null,
+    photoCount: input.photos.length,
+  };
+
+  await sql.transaction(async (tx) => {
+    await tx`
+      insert into enquiry (
+        id, vehicle_id, category, contact_name, phone, email, message, status, ip_hash, metadata
+      ) values (
+        ${id},
+        null,
+        'host_car',
+        ${input.contactName},
+        ${input.phone},
+        ${input.email},
+        ${message},
+        'new',
+        ${ipHash},
+        ${JSON.stringify(metadata)}::jsonb
+      )
+    `;
+
+    for (let index = 0; index < input.photos.length; index++) {
+      const photo = input.photos[index];
+      await tx`
+        insert into enquiry_photo (
+          id, enquiry_id, storage_key, file_name, content_type, byte_size, sort_order
+        ) values (
+          ${crypto.randomUUID()},
+          ${id},
+          ${photo.storageKey},
+          ${photo.fileName.slice(0, 180)},
+          ${photo.contentType},
+          ${photo.byteSize},
+          ${index}
+        )
+      `;
+    }
+  });
+
+  return { ok: true, id, photoCount: input.photos.length };
+}
+
+export async function discardHostCarPhotosInStorage(
+  storageKeys: string[],
+  options?: { adapter?: BlobAdapter },
+): Promise<{ discarded: number; failed: number }> {
+  const uniqueKeys = Array.from(
+    new Set(
+      storageKeys
+        .map((k) => String(k || "").trim())
+        .filter((k) => isHostCarStorageKey(k)),
+    ),
+  );
+
+  let discarded = 0;
+  let failed = 0;
+
+  for (const key of uniqueKeys) {
+    try {
+      await deleteImageFromStorage(key, options);
+      discarded += 1;
+    } catch (storageErr: unknown) {
+      failed += 1;
+      const msg = storageErr instanceof Error ? storageErr.message : String(storageErr);
+      await recordPendingStorageCleanup(key, `Host car discard storage error: ${msg}`);
+    }
+  }
+
+  return { discarded, failed };
+}
+
+export type AdminEnquiryPhoto = {
+  id: string;
+  storage_key: string;
+  public_url: string | null;
+  file_name: string;
+  content_type: string;
+  byte_size: number;
+};
+
+export type EnquiryMetaValue = string | number | boolean | null;
+
+export type AdminEnquiryItem = {
+  id: string;
+  category: EnquiryCategory;
+  vehicle_id: string | null;
+  vehicle_slug: string | null;
+  vehicle_title: string | null;
+  contact_name: string;
+  phone: string;
+  email: string | null;
+  message: string;
+  start_on: string | null;
+  end_on: string | null;
+  status: string;
+  metadata: Record<string, EnquiryMetaValue>;
+  photos: AdminEnquiryPhoto[];
+  created_at: string;
+};
+
+function parseEnquiryMetadata(raw: unknown): Record<string, EnquiryMetaValue> {
+  let obj: Record<string, unknown> | null = null;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>;
+  } else if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    } catch {
+      obj = null;
+    }
+  }
+  if (!obj) return {};
+  const clean: Record<string, EnquiryMetaValue> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+      clean[k] = v;
+    } else if (v !== undefined) {
+      clean[k] = JSON.stringify(v);
+    }
+  }
+  return clean;
+}
+
+export async function listEnquiriesInDb(
+  sql: Sql,
+  resolveImageUrl: (storageKey: string) => string | null,
+  categoryFilter?: string,
+): Promise<AdminEnquiryItem[]> {
+  const filteredCategory = isEnquiryCategory(categoryFilter) ? categoryFilter : null;
+
+  const rows = filteredCategory
+    ? await sql<Record<string, unknown>>`
+        select e.*, v.title as vehicle_title, v.slug as vehicle_slug
+        from enquiry e
+        left join vehicle v on e.vehicle_id = v.id
+        where e.category = ${filteredCategory}
+        order by e.created_at desc
+      `
+    : await sql<Record<string, unknown>>`
+        select e.*, v.title as vehicle_title, v.slug as vehicle_slug
+        from enquiry e
+        left join vehicle v on e.vehicle_id = v.id
+        order by e.created_at desc
+      `;
+
+  const enquiryIds = rows.map((r) => String(r.id));
+  const photosByEnquiry = new Map<string, AdminEnquiryPhoto[]>();
+
+  if (enquiryIds.length > 0) {
+    const photoRows = await sql<Record<string, unknown>>`
+      select id, enquiry_id, storage_key, file_name, content_type, byte_size
+      from enquiry_photo
+      where enquiry_id = any(${enquiryIds})
+      order by sort_order asc, created_at asc
+    `;
+    for (const p of photoRows) {
+      const eId = String(p.enquiry_id);
+      const list = photosByEnquiry.get(eId) ?? [];
+      const key = String(p.storage_key);
+      list.push({
+        id: String(p.id),
+        storage_key: key,
+        public_url: resolveImageUrl(key),
+        file_name: String(p.file_name ?? ""),
+        content_type: String(p.content_type),
+        byte_size: Number(p.byte_size ?? 0),
+      });
+      photosByEnquiry.set(eId, list);
+    }
+  }
+
+  return rows.map((r) => {
+    const id = String(r.id);
+    const category = isEnquiryCategory(r.category) ? r.category : "booking";
+    return {
+      id,
+      category,
+      vehicle_id: r.vehicle_id ? String(r.vehicle_id) : null,
+      vehicle_slug: r.vehicle_slug ? String(r.vehicle_slug) : null,
+      vehicle_title: r.vehicle_title ? String(r.vehicle_title) : null,
+      contact_name: String(r.contact_name),
+      phone: String(r.phone),
+      email: r.email ? String(r.email) : null,
+      message: String(r.message),
+      start_on: r.start_on ? String(r.start_on) : null,
+      end_on: r.end_on ? String(r.end_on) : null,
+      status: String(r.status),
+      metadata: parseEnquiryMetadata(r.metadata),
+      photos: photosByEnquiry.get(id) ?? [],
+      created_at: String(r.created_at),
+    };
+  });
 }
 
 export async function recordAudit(
