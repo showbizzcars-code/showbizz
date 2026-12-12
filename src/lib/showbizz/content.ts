@@ -365,6 +365,26 @@ export type UploadHostCarPhotoResult =
   | { ok: true; photo: UploadedHostCarPhoto }
   | { ok: false; error: string };
 
+export const prepareHostCarDirectPhoto = createServerFn({ method: "POST" })
+  .validator((input: { fileName: string; contentType: string; byteSize: number }) => input)
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    const ipHash = await clientIpHash();
+    const { authorizeHostCarPhoto } = await import("./host-photo-direct.server.ts");
+    return authorizeHostCarPhoto(data, ipHash);
+  });
+
+export const verifyHostCarDirectPhoto = createServerFn({ method: "POST" })
+  .validator((input: { ticket: string; url: string }) => input)
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    const ipHash = await clientIpHash();
+    const { confirmHostCarPhoto } = await import("./host-photo-direct.server.ts");
+    return confirmHostCarPhoto(data, ipHash);
+  });
+
 export const uploadHostCarPhoto = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ data }): Promise<UploadHostCarPhotoResult> => {
