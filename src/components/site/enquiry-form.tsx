@@ -22,6 +22,11 @@ export function EnquiryForm({
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const phone = String(form.get("phone") ?? "").trim();
+    if (!/^\d{10}$/.test(phone)) {
+      setError("Enter exactly 10 digits for the phone number (numbers only).");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -100,7 +105,7 @@ export function EnquiryForm({
         </label>
         <label className="text-sm font-medium text-[#d5d9df]">
           Phone
-          <input name="phone" autoComplete="tel" inputMode="tel" required className={`${control} h-11`} />
+          <input name="phone" type="tel" autoComplete="tel-national" inputMode="numeric" pattern="[0-9]{10}" minLength={10} maxLength={10} placeholder="10-digit mobile number" title="Enter exactly 10 digits, numbers only" required className={`${control} h-11`} />
         </label>
         <label className="text-sm font-medium text-[#d5d9df]">
           Email <span className="font-normal text-muted">(optional)</span>
