@@ -11,7 +11,8 @@ const control =
   "mt-2 w-full rounded-control border border-line bg-[#101214] px-3.5 text-sm text-ink placeholder:text-muted/60 outline-none transition-colors duration-200 focus:border-accent";
 
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+// Server-function requests carry Base64 (about 33% overhead); cap originals under the Vercel request limit.
+const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const MAX_PHOTOS = 12;
 
 type StagedPhoto = UploadedHostCarPhoto & {
@@ -48,6 +49,7 @@ export function HostCarEnquiryForm({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [photos, setPhotos] = useState<StagedPhoto[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [discardingKey, setDiscardingKey] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,16 +66,17 @@ export function HostCarEnquiryForm({
     }
 
     setUploading(true);
+    setUploadProgress(0);
     setError(null);
     const nextUploaded: StagedPhoto[] = [];
 
     try {
-      for (const file of files) {
+      for (const [index, file] of files.entries()) {
         if (!ALLOWED_MIME.has(file.type)) {
           throw new Error(`${file.name}: Only JPEG, PNG, and WebP images are supported.`);
         }
         if (file.size <= 0 || file.size > MAX_PHOTO_BYTES) {
-          throw new Error(`${file.name}: Each photo must be 5 MB or smaller.`);
+          throw new Error(`${file.name}: Each photo must be 3 MB or smaller. Please choose a smaller original photograph.`);
         }
         const { dataUrl, base64 } = await readFileAsDataUrl(file);
         const res = await uploadHostCarPhoto({
@@ -86,6 +89,7 @@ export function HostCarEnquiryForm({
         if (!res.ok) {
           throw new Error(res.error);
         }
+        setUploadProgress(index + 1);
         nextUploaded.push({
           ...res.photo,
           previewSrc: res.photo.publicUrl || dataUrl,
@@ -347,7 +351,7 @@ export function HostCarEnquiryForm({
           <div>
             <p className="text-sm font-medium text-ink">Vehicle photos</p>
             <p className="mt-0.5 text-xs text-muted">
-              Upload exterior and interior photos (JPEG, PNG, WebP · max 5 MB each · up to {MAX_PHOTOS} photos).
+              Upload exterior and interior photos (JPEG, PNG, WebP · max 3 MB each · up to {MAX_PHOTOS} photos).
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -368,7 +372,7 @@ export function HostCarEnquiryForm({
               className="inline-flex h-10 items-center gap-2 rounded-control border border-line bg-surface px-4 text-xs font-semibold text-ink transition hover:border-accent disabled:opacity-50"
             >
               {uploading ? <Upload size={14} aria-hidden="true" /> : <ImagePlus size={14} aria-hidden="true" />}
-              <span>{uploading ? "Uploading…" : "Add car photos"}</span>
+              <span>{uploading ? `Uploading ${uploadProgress}…` : "Add car photos"}</span>
             </button>
           </div>
           <input
