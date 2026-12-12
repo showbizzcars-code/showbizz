@@ -267,7 +267,7 @@ export const hostCarEnquirySchema = z
       .max(1200, "Additional notes must be 1,200 characters or fewer.")
       .optional()
       .default(""),
-    photos: z.array(hostCarPhotoSchema).max(12, "Upload up to 12 vehicle photos.").default([]),
+    photos: z.array(hostCarPhotoSchema).min(1, "Upload at least one vehicle photo before submitting.").max(12, "Upload up to 12 vehicle photos."),
     companyWebsite: z.string().optional().default(""),
   })
   .superRefine((value, ctx) => {
