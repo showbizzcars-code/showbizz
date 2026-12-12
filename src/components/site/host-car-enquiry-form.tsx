@@ -126,6 +126,11 @@ export function HostCarEnquiryForm({
       setError("Please wait for photo uploads to finish before submitting.");
       return;
     }
+    if (photos.length === 0) {
+      setError("Upload at least one vehicle photo before submitting.");
+      fileInputRef.current?.focus();
+      return;
+    }
 
     const form = new FormData(event.currentTarget);
     const manufacturer = String(form.get("manufacturer") ?? "").trim();
@@ -337,7 +342,7 @@ export function HostCarEnquiryForm({
           <div>
             <p className="text-sm font-medium text-ink">Vehicle photos</p>
             <p className="mt-0.5 text-xs text-muted">
-              Upload exterior and interior photos (JPEG, PNG, WebP · max 20 MB each · original quality · up to {MAX_PHOTOS} photos).
+              At least 1 photo required · JPEG, PNG, WebP · max 20 MB each · original quality · up to {MAX_PHOTOS} photos.
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -404,7 +409,7 @@ export function HostCarEnquiryForm({
             ))}
           </div>
         ) : (
-          <p className="mt-3 text-xs text-muted">No photos added yet. You can attach up to {MAX_PHOTOS} photos.</p>
+          <p className="mt-3 text-xs text-muted">At least 1 vehicle photo is required before submitting (up to {MAX_PHOTOS}).</p>
         )}
       </div>
 
@@ -417,7 +422,7 @@ export function HostCarEnquiryForm({
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <button
           type="submit"
-          disabled={pending || uploading}
+          disabled={pending || uploading || photos.length === 0}
           className="inline-flex h-11 items-center gap-2 rounded-control bg-accent px-6 text-sm font-semibold text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
         >
           <span>{pending ? "Submitting…" : "Submit car for review"}</span>
