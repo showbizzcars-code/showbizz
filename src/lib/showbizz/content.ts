@@ -437,7 +437,14 @@ export const submitHostCarEnquiry = createServerFn({ method: "POST" })
     const ipHash = await clientIpHash();
     const sql = await sqlClient();
     const { createHostCarEnquiryInDb } = await import("./admin.server.ts");
-    const result = await createHostCarEnquiryInDb(sql, data, ipHash);
+    let result: Awaited<ReturnType<typeof createHostCarEnquiryInDb>>;
+    try {
+      result = await createHostCarEnquiryInDb(sql, data, ipHash);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      console.error("[host-car] Submission failed", { code: typeof code === "string" ? code : "unknown" });
+      return { ok: false, error: "We could not save this submission. Please try again or contact the team. Your selected photos will remain available." };
+    }
     if (result.ok) {
       const { logInfo } = await import("./log.server.ts");
       logInfo("enquiry.host_car.created", { id: result.id, photoCount: result.photoCount });

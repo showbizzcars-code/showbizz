@@ -1654,6 +1654,8 @@ function TestimonialsTab({ onMutate }: { onMutate: () => Promise<void> }) {
         </div>
         <FeedbackBanner feedback={feedback} />
         <form key={editingItem.id || "new"} onSubmit={handleSave} className="space-y-4">
+          <p className="text-sm text-muted">Enter a genuine customer review. Choose Published to display it on the website; Draft keeps it private.</p>
+          <label className="block text-xs font-semibold text-muted">Customer / Author name</label>
           <input
             name="authorName"
             defaultValue={editingItem.author_name || ""}
@@ -1663,6 +1665,7 @@ function TestimonialsTab({ onMutate }: { onMutate: () => Promise<void> }) {
             maxLength={80}
             className="w-full rounded border border-line bg-bg p-2 text-sm"
           />
+          <label className="block text-xs font-semibold text-muted">Customer's actual testimonial (quote)</label>
           <textarea
             name="quote"
             rows={3}
@@ -1673,6 +1676,7 @@ function TestimonialsTab({ onMutate }: { onMutate: () => Promise<void> }) {
             maxLength={600}
             className="w-full rounded border border-line bg-bg p-2 text-sm"
           />
+          <label className="block text-xs font-semibold text-muted">Attribution / role (optional) — e.g. Luxury car rental customer, Bengaluru</label>
           <input
             name="attribution"
             defaultValue={editingItem.attribution || ""}
