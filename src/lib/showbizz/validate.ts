@@ -235,7 +235,7 @@ export const hostCarPhotoSchema = z.object({
     }, "Uploaded photo reference is not valid."),
   fileName: z.string().trim().max(180).default(""),
   contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-  byteSize: z.number().int().min(1).max(5_000_000),
+  byteSize: z.number().int().min(1).max(20 * 1024 * 1024),
 });
 
 export const hostCarEnquirySchema = z
