@@ -140,7 +140,7 @@ export function SiteShell({
       </main>
 
       <footer className="border-t border-line bg-[#101214]">
-        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-7">
+        <div className="mx-auto max-w-6xl px-5 pt-14 pb-[1cm] sm:px-7">
           <div className="grid gap-10 md:grid-cols-[1.25fr_1fr_1fr]">
             <div>
               <Link to="/" aria-label="Showbizz Cars home" className="inline-flex transition-opacity hover:opacity-85">
@@ -215,6 +215,19 @@ export function SiteShell({
                 </li>
               </ul>
             </div>
+          </div>
+          <div className="mt-10 border-t border-line/60 pt-6 text-center">
+            <p className="text-xs tracking-[0.04em] text-muted">
+              Powered by{" "}
+              <a
+                href="https://xconversionlab.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#cbd0d6] underline decoration-line underline-offset-4 transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                XConversionLab
+              </a>
+            </p>
           </div>
         </div>
       </footer>
