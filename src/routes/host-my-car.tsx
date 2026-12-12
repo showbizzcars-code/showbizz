@@ -1,5 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 import { HostCarEnquiryForm } from "@/components/site/host-car-enquiry-form";
 import { Reveal } from "@/components/site/motion";
 import { SiteShell } from "@/components/site/shell";
@@ -64,31 +63,6 @@ function HostMyCarPage() {
               for executive demand, long-term bookings, and vetted production placements. Every submission is
               manually reviewed by our team before any agreement is signed or listing is published.
             </p>
-            <div className="mt-7 flex flex-wrap items-center gap-4 text-sm">
-              <Link
-                to="/collaborate"
-                className="group inline-flex items-center gap-1.5 font-medium text-accent transition hover:text-white"
-              >
-                <span>Exploring a fleet purchase partnership? Visit Collaborate</span>
-                <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="border-b border-line bg-[#15181b]">
-        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-7 md:py-16">
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {ONBOARDING_STEPS.map((item, idx) => (
-              <Reveal key={item.step} delayMs={idx * 55}>
-                <div className="h-full border-t border-line pt-5">
-                  <p className="text-xs font-semibold tracking-[0.2em] tabular-nums text-muted">{item.step}</p>
-                  <h2 className="mt-2.5 font-display text-xl text-ink">{item.title}</h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">{item.body}</p>
-                </div>
-              </Reveal>
-            ))}
           </div>
         </div>
       </section>
@@ -111,6 +85,22 @@ function HostMyCarPage() {
           </p>
         </div>
       </section>
+      <section className="border-b border-line bg-[#15181b]">
+        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-7 md:py-16">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {ONBOARDING_STEPS.map((item, idx) => (
+              <Reveal key={item.step} delayMs={idx * 55}>
+                <div className="h-full border-t border-line pt-5">
+                  <p className="text-xs font-semibold tracking-[0.2em] tabular-nums text-muted">{item.step}</p>
+                  <h2 className="mt-2.5 font-display text-xl text-ink">{item.title}</h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">{item.body}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
     </SiteShell>
   );
 }
