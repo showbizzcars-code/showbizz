@@ -1,9 +1,11 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { put as uploadDirect } from "@vercel/blob/client";
 import { ArrowRight, CheckCircle2, ImagePlus, Trash2, Upload } from "lucide-react";
 import {
   discardHostCarPhotos,
   submitHostCarEnquiry,
-  uploadHostCarPhoto,
+  prepareHostCarDirectPhoto,
+  verifyHostCarDirectPhoto,
   type UploadedHostCarPhoto,
 } from "@/lib/showbizz/content";
 
@@ -11,30 +13,13 @@ const control =
   "mt-2 w-full rounded-control border border-line bg-[#101214] px-3.5 text-sm text-ink placeholder:text-muted/60 outline-none transition-colors duration-200 focus:border-accent";
 
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
-// Server-function requests carry Base64 (about 33% overhead); cap originals under the Vercel request limit.
-const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+// Direct-to-Blob transfer preserves original bytes and bypasses server-function request limits.
+const MAX_PHOTO_BYTES = 20 * 1024 * 1024;
 const MAX_PHOTOS = 12;
 
 type StagedPhoto = UploadedHostCarPhoto & {
   previewSrc: string;
 };
-
-function readFileAsDataUrl(file: File): Promise<{ dataUrl: string; base64: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      const comma = dataUrl.indexOf(",");
-      if (comma < 0) {
-        reject(new Error(`Could not read ${file.name}.`));
-        return;
-      }
-      resolve({ dataUrl, base64: dataUrl.slice(comma + 1) });
-    };
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
-    reader.readAsDataURL(file);
-  });
-}
 
 function formatKilobytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -76,23 +61,24 @@ export function HostCarEnquiryForm({
           throw new Error(`${file.name}: Only JPEG, PNG, and WebP images are supported.`);
         }
         if (file.size <= 0 || file.size > MAX_PHOTO_BYTES) {
-          throw new Error(`${file.name}: Each photo must be 3 MB or smaller. Please choose a smaller original photograph.`);
+          throw new Error(`${file.name}: Each photo must be 20 MB or smaller.`);
         }
-        const { dataUrl, base64 } = await readFileAsDataUrl(file);
-        const res = await uploadHostCarPhoto({
-          data: {
-            fileName: file.name,
-            contentType: file.type,
-            base64Data: base64,
-          },
+        const authorization = await prepareHostCarDirectPhoto({
+          data: { fileName: file.name, contentType: file.type, byteSize: file.size },
         });
-        if (!res.ok) {
-          throw new Error(res.error);
-        }
+        const blob = await uploadDirect(authorization.pathname, file, {
+          access: "public",
+          token: authorization.token,
+          contentType: file.type,
+          multipart: file.size > 5 * 1024 * 1024,
+        });
+        const uploadedPhoto = await verifyHostCarDirectPhoto({
+          data: { ticket: authorization.ticket, url: blob.url },
+        });
         setUploadProgress(index + 1);
         nextUploaded.push({
-          ...res.photo,
-          previewSrc: res.photo.publicUrl || dataUrl,
+          ...uploadedPhoto,
+          previewSrc: uploadedPhoto.publicUrl,
         });
       }
       setPhotos((prev) => [...prev, ...nextUploaded]);
@@ -351,7 +337,7 @@ export function HostCarEnquiryForm({
           <div>
             <p className="text-sm font-medium text-ink">Vehicle photos</p>
             <p className="mt-0.5 text-xs text-muted">
-              Upload exterior and interior photos (JPEG, PNG, WebP · max 3 MB each · up to {MAX_PHOTOS} photos).
+              Upload exterior and interior photos (JPEG, PNG, WebP · max 20 MB each · original quality · up to {MAX_PHOTOS} photos).
             </p>
           </div>
           <div className="flex items-center gap-2.5">
