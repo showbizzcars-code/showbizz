@@ -36,8 +36,7 @@ export const enquiryInputSchema = z
     phone: z
       .string()
       .trim()
-      .transform(normalizePhone)
-      .refine((phone) => /^\+?\d{8,15}$/.test(phone), "Enter a phone number of 8 to 15 digits."),
+      .regex(/^\d{10}$/, "Enter exactly 10 digits for the booking phone number."),
     email: z.union([z.literal(""), z.string().trim().email("Enter a valid email.").max(120)]),
     message: z.string().trim().min(10, "Add a short message.").max(2000),
     startOn: z.union([z.literal(""), isoDate]),
