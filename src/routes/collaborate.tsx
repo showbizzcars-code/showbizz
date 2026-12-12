@@ -145,12 +145,12 @@ function CollaboratePage() {
             </div>
           </div>
 
-          <ParallaxFrame className="motion-enter-delay-1">
+          <ParallaxFrame className="motion-enter-delay-1 mx-auto w-full max-w-[380px]">
             <PromoMotionFrame
-              src="/vehicle-sales-client-promo.mp4"
-              label="Showbizz Cars automotive asset partnership showcase"
+              src="/VID-20261122-WA0001.mp4"
+              label="Showbizz Cars Buy Attach Earn fixed rental partnership video"
               caption="Showbizz Cars · Client Partnership Briefing"
-              aspectClass="aspect-[16/10]"
+              aspectClass="aspect-[478/850]"
               priority
               secondaryAction={
                 <Link
