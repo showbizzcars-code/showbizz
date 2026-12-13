@@ -7,27 +7,20 @@ import { getHostMyCarPage } from "@/lib/showbizz/content";
 import { hostCarWhatsAppHref } from "@/lib/showbizz/present";
 import { documentHead, metaDescription } from "@/lib/showbizz/seo";
 
-const ONBOARDING_STEPS = [
-  {
-    step: "01",
-    title: "Submit details & photos",
-    body: "Share your car’s make, model, year, transmission, fuel type, odometer reading, registration state, and exterior/interior photos.",
-  },
-  {
-    step: "02",
-    title: "Condition & demand review",
-    body: "Our team reviews suitability, physical condition, documentation, and corporate or media rental demand before discussing commercials.",
-  },
-  {
-    step: "03",
-    title: "Agreement & terms",
-    body: "Rental duration, permitted usage, insurance scope, maintenance responsibilities, and monthly payout terms are agreed in writing.",
-  },
-  {
-    step: "04",
-    title: "Staff-approved onboarding",
-    body: "Vehicles are never auto-published from this form. Only approved vehicles with signed agreements enter the active Showbizz Cars fleet.",
-  },
+const HOST_BENEFITS = [
+  "Fixed monthly rental",
+  "Zero business expenses on your side.",
+  "No maintenance on your side.",
+  "No fuel / EV charging expense on your side.",
+  "No business liability on your side.",
+  "One year extendable legal agreement.",
+  "Fixed payout all year round.",
+  "Single hand usage for long term contracts with 3000 kms per month run limit.",
+  "Use your own car or standby car during your emergency travel (subjected to availability).",
+  "Easy exit policy with notice period.",
+  "Shared GPS credentials to monitor.",
+  "Stand by cars available for your personal use during emergency OR use your own car in case of availability. (Subjected to availability)",
+  "Rental starts from the very next day you drop your car for business.",
 ] as const;
 
 export const Route = createFileRoute("/host-my-car")({
@@ -50,24 +43,27 @@ function HostMyCarPage() {
   return (
     <SiteShell settings={data.settings}>
       <section className="border-b border-line bg-[#101214]">
-        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-7 md:py-20">
-          <div className="motion-enter max-w-3xl">
+        <div className="mx-auto max-w-5xl px-5 pb-7 pt-9 sm:px-7 md:pb-10 md:pt-12">
+          <div className="motion-enter">
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#c0c5cb]">
-              Vehicle Owner Onboarding
+              Host your car with {BRAND_NAME}
             </p>
-            <h1 className="mt-4 font-display text-[clamp(2.25rem,4.2vw,3.75rem)] leading-[1.08] text-ink">
-              Host your luxury car with {BRAND_NAME}.
+            <h1 className="mt-3 font-display text-[clamp(2.1rem,4.2vw,3.5rem)] leading-[1.1] text-ink">
+              Why to host your car?
             </h1>
-            <p className="mt-5 text-base leading-relaxed text-muted sm:text-lg">
-              Turn idle periods on your premium or specialty vehicle into a structured rental conversation
-              for executive demand, long-term bookings, and vetted production placements. Every submission is
-              manually reviewed by our team before any agreement is signed or listing is published.
-            </p>
+            <div className="mt-6 grid gap-x-9 gap-y-3 sm:grid-cols-2" aria-label="Benefits of hosting your car">
+              {HOST_BENEFITS.map((benefit) => (
+                <div key={benefit} className="flex items-start gap-3">
+                  <span aria-hidden="true" className="mt-0.5 shrink-0 text-lg leading-6">👉</span>
+                  <p className="text-sm leading-6 text-[#d5d9df] sm:text-base">{benefit}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-5 py-14 sm:px-7 md:py-20">
+      <section className="mx-auto max-w-5xl px-5 pb-10 pt-6 sm:px-7 md:pb-16 md:pt-8">
         <Reveal>
           <HostCarEnquiryForm
             whatsAppHrefBuilder={(carLabel) => hostCarWhatsAppHref(data.settings, carLabel)}
@@ -85,21 +81,7 @@ function HostMyCarPage() {
           </p>
         </div>
       </section>
-      <section className="border-b border-line bg-[#15181b]">
-        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-7 md:py-16">
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {ONBOARDING_STEPS.map((item, idx) => (
-              <Reveal key={item.step} delayMs={idx * 55}>
-                <div className="h-full border-t border-line pt-5">
-                  <p className="text-xs font-semibold tracking-[0.2em] tabular-nums text-muted">{item.step}</p>
-                  <h2 className="mt-2.5 font-display text-xl text-ink">{item.title}</h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">{item.body}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
+
 
     </SiteShell>
   );
