@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarDays, Coins, Wrench, Fuel, ShieldCheck, FileSignature, Repeat2, Gauge, Siren, DoorOpen, MapPinned, CarFront, Clock3 } from "lucide-react";
+import { CalendarDays, Coins, Wrench, Fuel, ShieldCheck, FileSignature, Repeat2, Gauge, DoorOpen, MapPinned, CarFront, Clock3 } from "lucide-react";
 import { HostCarEnquiryForm } from "@/components/site/host-car-enquiry-form";
 import { Reveal } from "@/components/site/motion";
 import { SiteShell } from "@/components/site/shell";
@@ -17,7 +17,6 @@ const HOST_BENEFITS = [
   { text: "One year extendable legal agreement.", icon: FileSignature },
   { text: "Fixed payout all year round.", icon: Repeat2 },
   { text: "Single hand usage for long term contracts with 3000 kms per month run limit.", icon: Gauge },
-  { text: "Use your own car or standby car during your emergency travel (subjected to availability).", icon: Siren },
   { text: "Easy exit policy with notice period.", icon: DoorOpen },
   { text: "Shared GPS credentials to monitor.", icon: MapPinned },
   { text: "Stand by cars available for your personal use during emergency OR use your own car in case of availability. (Subjected to availability)", icon: CarFront },
