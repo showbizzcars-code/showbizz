@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CalendarDays, Coins, Wrench, Fuel, ShieldCheck, FileSignature, Repeat2, Gauge, Siren, DoorOpen, MapPinned, CarFront, Clock3 } from "lucide-react";
 import { HostCarEnquiryForm } from "@/components/site/host-car-enquiry-form";
 import { Reveal } from "@/components/site/motion";
 import { SiteShell } from "@/components/site/shell";
@@ -8,19 +9,19 @@ import { hostCarWhatsAppHref } from "@/lib/showbizz/present";
 import { documentHead, metaDescription } from "@/lib/showbizz/seo";
 
 const HOST_BENEFITS = [
-  "Fixed monthly rental",
-  "Zero business expenses on your side.",
-  "No maintenance on your side.",
-  "No fuel / EV charging expense on your side.",
-  "No business liability on your side.",
-  "One year extendable legal agreement.",
-  "Fixed payout all year round.",
-  "Single hand usage for long term contracts with 3000 kms per month run limit.",
-  "Use your own car or standby car during your emergency travel (subjected to availability).",
-  "Easy exit policy with notice period.",
-  "Shared GPS credentials to monitor.",
-  "Stand by cars available for your personal use during emergency OR use your own car in case of availability. (Subjected to availability)",
-  "Rental starts from the very next day you drop your car for business.",
+  { text: "Fixed monthly rental", icon: CalendarDays },
+  { text: "Zero business expenses on your side.", icon: Coins },
+  { text: "No maintenance on your side.", icon: Wrench },
+  { text: "No fuel / EV charging expense on your side.", icon: Fuel },
+  { text: "No business liability on your side.", icon: ShieldCheck },
+  { text: "One year extendable legal agreement.", icon: FileSignature },
+  { text: "Fixed payout all year round.", icon: Repeat2 },
+  { text: "Single hand usage for long term contracts with 3000 kms per month run limit.", icon: Gauge },
+  { text: "Use your own car or standby car during your emergency travel (subjected to availability).", icon: Siren },
+  { text: "Easy exit policy with notice period.", icon: DoorOpen },
+  { text: "Shared GPS credentials to monitor.", icon: MapPinned },
+  { text: "Stand by cars available for your personal use during emergency OR use your own car in case of availability. (Subjected to availability)", icon: CarFront },
+  { text: "Rental starts from the very next day you drop your car for business.", icon: Clock3 },
 ] as const;
 
 export const Route = createFileRoute("/host-my-car")({
@@ -53,9 +54,11 @@ function HostMyCarPage() {
             </h1>
             <div className="mt-6 grid gap-x-9 gap-y-3 sm:grid-cols-2" aria-label="Benefits of hosting your car">
               {HOST_BENEFITS.map((benefit) => (
-                <div key={benefit} className="flex items-start gap-3">
-                  <span aria-hidden="true" className="mt-0.5 shrink-0 text-lg leading-6">👉</span>
-                  <p className="text-sm leading-6 text-[#d5d9df] sm:text-base">{benefit}</p>
+                <div key={benefit.text} className="group flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-3.5 py-3 transition-colors duration-200 hover:border-[#c7a46a]/40 hover:bg-white/[0.06]">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#c7a46a]/30 bg-[#c7a46a]/10 text-[#e0bd83]">
+                    <benefit.icon size={19} strokeWidth={1.8} />
+                  </span>
+                  <p className="pt-1 text-sm leading-6 text-[#d5d9df] sm:text-base">{benefit.text}</p>
                 </div>
               ))}
             </div>
