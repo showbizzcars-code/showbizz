@@ -49,9 +49,26 @@ function HostMyCarPage() {
               Host your car with {BRAND_NAME}
             </p>
             <h1 className="mt-3 font-display text-[clamp(2.1rem,4.2vw,3.5rem)] leading-[1.1] text-ink">
-              Why to host your car?
+              Your car deserves to earn, not just sit parked.
             </h1>
-            <div className="mt-6 grid gap-x-9 gap-y-3 sm:grid-cols-2" aria-label="Benefits of hosting your car">
+            <p className="mt-4 max-w-2xl text-base leading-7 text-[#d5d9df] sm:text-lg">
+              Explore a managed rental arrangement for your car with Showbizz Cars. Tell us about
+              your vehicle, and our team can review its details and discuss suitable terms with you.
+            </p>
+            <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+              <a href="#host-car-form" className="inline-flex min-h-12 items-center justify-center rounded-control bg-accent px-6 text-sm font-semibold text-accent-fg transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                Check my car's eligibility <span className="ml-2" aria-hidden="true">→</span>
+              </a>
+              <span className="text-sm text-[#c0c5cb]">No commitment to host until terms are agreed.</span>
+            </div>
+            <div className="mt-8 border-t border-white/10 pt-7">
+              <h2 className="font-display text-xl text-ink sm:text-2xl">What hosting could offer you</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#c0c5cb]">
+                Here are the benefits described in our hosting programme. Exact eligibility, payments,
+                responsibilities and conditions are confirmed after vehicle review and agreement.
+              </p>
+            </div>
+            <div className="mt-5 grid gap-x-9 gap-y-3 sm:grid-cols-2" aria-label="Benefits of hosting your car">
               {HOST_BENEFITS.map((benefit) => (
                 <div key={benefit.text} className="group flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-3.5 py-3 transition-colors duration-200 hover:border-[#c7a46a]/40 hover:bg-white/[0.06]">
                   <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#c7a46a]/30 bg-[#c7a46a]/10 text-[#e0bd83]">
@@ -65,7 +82,21 @@ function HostMyCarPage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-5 pb-10 pt-6 sm:px-7 md:pb-16 md:pt-8">
+      <section id="host-car-form" className="mx-auto max-w-5xl scroll-mt-20 px-5 pb-10 pt-6 sm:px-7 md:pb-16 md:pt-8">
+        <div className="mb-5 grid gap-3 rounded-card border border-line bg-[#15181b] p-5 sm:grid-cols-3 sm:p-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.13em] text-accent">01 · Tell us</p>
+            <p className="mt-1 text-sm text-ink">Enter your contact and car details.</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.13em] text-accent">02 · Show us</p>
+            <p className="mt-1 text-sm text-ink">Add at least one clear photo of your car.</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.13em] text-accent">03 · Let's talk</p>
+            <p className="mt-1 text-sm text-ink">Our team reviews the enquiry and discusses next steps.</p>
+          </div>
+        </div>
         <Reveal>
           <HostCarEnquiryForm
             whatsAppHrefBuilder={(carLabel) => hostCarWhatsAppHref(data.settings, carLabel)}
