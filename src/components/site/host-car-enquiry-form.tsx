@@ -221,9 +221,9 @@ export function HostCarEnquiryForm({
       className="rounded-card border border-line bg-surface p-6 sm:p-8"
       noValidate
     >
-      <h2 className="font-display text-2xl text-ink sm:text-3xl">Submit your car for review</h2>
+      <h2 className="font-display text-2xl text-ink sm:text-3xl">Find out if your car is a fit</h2>
       <p className="mt-2 text-sm text-muted">
-        Share owner contact info, vehicle specs, odometer reading, registration state, and clear photos.
+        Start with the details below so our team can review your specific car—not just send you generic information on WhatsApp. Submitting an enquiry is not a commitment to host.
       </p>
 
       <div className="hp" aria-hidden="true">
@@ -425,7 +425,7 @@ export function HostCarEnquiryForm({
           disabled={pending || uploading || photos.length === 0}
           className="inline-flex h-11 items-center gap-2 rounded-control bg-accent px-6 text-sm font-semibold text-accent-fg transition-all duration-200 hover:bg-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
         >
-          <span>{pending ? "Submitting…" : "Submit car for review"}</span>
+          <span>{pending ? "Submitting…" : "Send my car for evaluation"}</span>
           <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
         </button>
         {fallbackWhatsApp ? (
@@ -435,10 +435,14 @@ export function HostCarEnquiryForm({
             rel="noopener noreferrer"
             className="inline-flex h-11 items-center rounded-control border border-line px-4 text-sm font-medium text-[#d2d6dc] transition hover:border-accent hover:text-ink"
           >
-            WhatsApp
+            Prefer to ask a question? WhatsApp
           </a>
         ) : null}
       </div>
+      <p className="mt-3 text-xs leading-5 text-muted">
+        Your car details and photos go to our team for review. Submitting does not guarantee acceptance
+        or a fixed payout; final terms are discussed before any agreement.
+      </p>
     </form>
   );
 }
